@@ -32,11 +32,23 @@ export function toggle(o) {
   changed('slip');
 }
 
+// Price moves: a small arrow beside a price that changed in the last few minutes.
+const seen = new Map();
+function moveOf(o) {
+  const id = o.key.split('|').slice(0, 4).join('|');
+  const now = Date.now();
+  const p = seen.get(id);
+  if (!p) { seen.set(id, { dec: o.dec, dir: 0, at: 0 }); return 0; }
+  if (Math.abs(p.dec - o.dec) > 1e-9) { p.dir = o.dec > p.dec ? 1 : -1; p.at = now; p.dec = o.dec; }
+  return now - p.at < 5 * 60e3 ? p.dir : 0;
+}
+
 function oddBtn(o, top) {
   if (!o) return h('div.odd.off', h('span.l', '–'));
+  const mv = moveOf(o);
   return h(`button.odd${inSlip(o.key) ? '.on' : ''}`, { onclick: () => toggle(o) },
     top != null ? h('span.l.num', top) : null,
-    h('span.p.num', price(o.dec)));
+    h('span.p.num', price(o.dec), mv ? h('span.mv', { class: mv > 0 ? 'pos' : 'neg' }, mv > 0 ? '▲' : '▼') : null));
 }
 
 function teamCell(t, score, bold) {

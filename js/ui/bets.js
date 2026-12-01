@@ -2,14 +2,51 @@
 import { h } from './dom.js';
 import { S, changed, tz } from './state.js';
 import { records, streak } from '../core/dart.js';
+import { liveState } from '../core/settle.js';
+import { startOfLocalWeek, DAY } from '../core/time.js';
 import { fmtAmerican } from '../core/odds.js';
 import { T, signedT, dayLabel, clock } from './format.js';
 import { info, note } from './tips.js';
 
 const WORD = { won: 'Won', lost: 'Lost', push: 'Refunded', void: 'Refunded', open: 'Open' };
 
+const TONE = { up: 'pos', down: 'neg', even: 'muted' };
+
 function legRow(l, grade) {
-  return h('div.bl', h(`span.dot.${grade || 'pending'}`), h('span.sp', l.label), h('span.num.dim', fmtAmerican(l.dec)));
+  const live = !grade || grade === 'pending' ? liveState(l, S.games.get(l.gameId)) : null;
+  return h('div.bl',
+    h(`span.dot.${grade || 'pending'}${live ? '.live' : ''}`),
+    h('span.sp', l.label, live ? h('span.sweat', { class: TONE[live.tone] }, live.text) : null),
+    h('span.num.dim', fmtAmerican(l.dec)));
+}
+
+/** Dart's pick on an open bet, sweating alongside. */
+function dartLine(b) {
+  const d = b.dart;
+  if (!d) return null;
+  if (d.status !== 'open') {
+    return h('div.dartline', `Dart took ${d.legs.map((l) => l.label).join(', ')}: ${d.status === 'won' ? `won ${T(d.payout - b.stake)}` : d.status === 'lost' ? 'lost' : 'refunded'}`);
+  }
+  const lives = d.legs.map((l) => liveState(l, S.games.get(l.gameId))).filter(Boolean);
+  const ahead = lives.filter((x) => x.tone === 'up').length;
+  const tail = d.legs.length === 1 && lives[0] ? ` · ${lives[0].text.toLowerCase()}` : lives.length ? ` · ahead on ${ahead} of ${d.legs.length}` : '';
+  return h('div.dartline', `Dart has ${d.legs.map((l) => l.label).join(', ')}${tail}`);
+}
+
+/** This week's series against Dart, settled bets only. */
+function weekSeries(bets) {
+  const z = tz();
+  const now = Date.now();
+  const ws = startOfLocalWeek(now, z);
+  const wk = bets.filter((b) => b.status !== 'open' && (b.settledAt || b.placedAt) >= ws);
+  if (!wk.length) return null;
+  const r = records(wk);
+  const gap = Math.round(r.youNet - r.dartNet);
+  const left = Math.max(1, Math.ceil((ws + 7 * DAY - now) / DAY));
+  const text = gap > 0 ? `You lead Dart by ${T(gap)} this week` : gap < 0 ? `Dart leads by ${T(-gap)} this week` : 'Even with Dart this week';
+  return h('div.row', { style: { marginTop: '8px', fontSize: '13px' } },
+    h('span.sp', { class: gap > 0 ? 'pos' : 'muted' }, text),
+    h('span.dim', `${left} day${left === 1 ? '' : 's'} left`));
 }
 
 function betCard(b) {
@@ -32,8 +69,7 @@ function betCard(b) {
         ? h('span.num', { class: b.status === 'won' ? 'pos' : '' }, b.status === 'won' ? `Paid ${T(b.payout)}` : b.status === 'lost' ? T(0) : `Back ${T(b.payout)}`)
         : h('span.num', `To win ${T(toWin)}`)),
     !settled && b.legs.length > 1 && graded ? h('div.dim', { style: { fontSize: '12px' } }, `${graded} of ${b.legs.length} legs decided`) : null,
-    b.dart && b.dart.status !== 'open' ? h('div.dim', { style: { fontSize: '12px', marginTop: '4px' } },
-      `Dart took ${b.dart.legs.map((l) => l.label).join(', ')}: ${b.dart.status === 'won' ? `won ${T(b.dart.payout - b.stake)}` : b.dart.status === 'lost' ? 'lost' : 'refunded'}`) : null);
+    dartLine(b));
 }
 
 export function betsView() {
@@ -50,6 +86,7 @@ export function betsView() {
         h('div.sp'),
         h('div', { style: { textAlign: 'right' } }, h('div.dim', { style: { fontSize: '12px' } }, h('span', 'Dart'), info('dart')), h('b.num', `${r.dart.w}-${r.dart.l}`), h('div.num.muted', { style: { fontSize: '13px' } }, signedT(r.dartNet)))),
       note('dart'),
+      weekSeries(bets),
       st.kind === 'won' && st.n >= 3 ? h('div', { style: { marginTop: '8px' } }, h('span.tag', { style: { color: 'var(--acc)' } }, `${st.n} IN A ROW`), info('streak')) : null,
       note('streak')),
     h('div.tabs',

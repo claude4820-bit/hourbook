@@ -189,7 +189,7 @@ export function createDemoStore() {
       save(); publish(['me', 'duels', 'ledger']);
     }),
     acceptDuel: async () => {},
-    cancelDuel: (id) => later(() => { const d = data.duels.find((x) => x.id === id); d.status = 'canceled'; save(); publish(['duels']); }),
+    cancelDuel: (id) => later(() => { const d = data.duels.find((x) => x.id === id); if (d.status !== 'open') throw new Error('DUEL_TAKEN'); d.status = 'canceled'; save(); publish(['duels']); }),
     declineDuel: async () => {},
     claimDuel: (id, w) => later(() => { const d = data.duels.find((x) => x.id === id); d.claims[ME] = w; save(); publish(['duels']); }),
     collectDuel: (id) => later(() => {

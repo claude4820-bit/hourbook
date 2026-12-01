@@ -117,7 +117,11 @@ async function fightOdds(meta) {
   return { out, updates };
 }
 
-const stable = (g) => JSON.stringify({ ...g, updatedAt: undefined });
+// Key order differs between what Firestore returns and what the parsers build, so compare sorted.
+const canon = (v) => (Array.isArray(v) ? v.map(canon)
+  : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().filter((k) => k !== 'updatedAt' && v[k] !== undefined).map((k) => [k, canon(v[k])]))
+    : v);
+const stable = (g) => JSON.stringify(canon(g));
 
 async function upsertGames(games) {
   const refs = games.map((g) => db.doc(`games/${g.id}`));
@@ -130,6 +134,9 @@ async function upsertGames(games) {
     // Keep the last pre-game lines once a game starts (ESPN drops them).
     if (old?.odds && !g.odds) g.odds = old.odds;
     if (old?.fight?.odds && g.fight && !g.fight.odds) g.fight.odds = old.fight.odds;
+    // Same prices as last time: keep the old stamp so the game isn't rewritten every run.
+    const fo = old?.fight?.odds, fn = g.fight?.odds;
+    if (fo && fn && fo.a === fn.a && fo.b === fn.b) fn.at = fo.at;
     // Boxing results are tapped in by the host; never overwrite them.
     if (old?.fight?.result && g.sport === 'boxing') { g.fight.result = old.fight.result; g.status = old.status; }
     if (g.sport === 'boxing' && !old?.fight?.result && g.status === 'in' && now - g.start > 48 * HOUR) g.status = 'canceled';

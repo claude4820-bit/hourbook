@@ -39,10 +39,10 @@ function size() {
 
 function draw(now) {
   const ctx = P.ctx;
-  for (const b of P.balls) if (!b.landed && (now - b.t0) / b.step >= ROWS) land(b);
+  for (const b of P.balls) if (!b.landed && !b.failed && (now - b.t0) / b.step >= ROWS) land(b);
   if (!ctx || !P.w) { // nothing to paint on: keep time so balls still land
     P.balls = P.balls.filter((b) => !b.gone);
-    P.raf = P.balls.length ? requestAnimationFrame(draw) : 0;
+    next();
     return;
   }
   const { W, H, dx, dy, top, cx } = geom();
@@ -66,7 +66,7 @@ function draw(now) {
     let x, y;
     if (i >= ROWS) {
       x = cx + (k - ROWS / 2) * dx; y = top + (ROWS - 0.5) * dy + dy * 0.6;
-      if (!b.landed) land(b);
+      if (!b.landed && !b.failed) land(b);
     } else {
       const f = t - i;
       const x0 = cx + (k - i / 2) * dx;
@@ -82,6 +82,12 @@ function draw(now) {
     ctx.fillStyle = '#f2f4f7';
     ctx.beginPath(); ctx.arc(x, y, br, 0, Math.PI * 2); ctx.fill();
   }
+  next();
+}
+
+/** One animation loop at most, however often the board is redrawn. */
+function next() {
+  if (P.raf) cancelAnimationFrame(P.raf);
   P.raf = P.balls.length ? requestAnimationFrame(draw) : 0;
 }
 
@@ -111,7 +117,7 @@ function dropBall() {
   // Save the result now, so closing the app mid-drop changes nothing. The balance shows it on landing.
   db().plinko(stake, res.payout)
     .then(() => { b.saved = true; hide(b, b.landed ? 0 : res.payout); })
-    .catch(() => { hide(b, 0); toast('That drop did not go through. Check your connection.'); });
+    .catch(() => { b.failed = b.gone = true; hide(b, 0); toast('That drop did not go through. Check your connection.'); });
   kick();
 }
 
@@ -132,7 +138,7 @@ function plinkoCard() {
     note(last?.kind === 'ldw' ? 'ldw' : 'sixNext'),
     h('div.chips', { style: { margin: '6px 0 10px' } }, STAKES.map((s) => h(`button.chipb${P.stake === s ? '.on' : ''}`, { onclick: () => { P.stake = s; changed('plinko'); } }, `${s} T`))),
     h('button.btn', { onclick: dropBall }, `Drop · ${T(P.stake)}`));
-  queueMicrotask(() => { size(); draw(performance.now()); });
+  queueMicrotask(() => { size(); draw(performance.now()); });  // draw() keeps a single loop via next()
   return node;
 }
 
@@ -155,9 +161,9 @@ function duelRow(d) {
   let body;
   if (d.status === 'open') {
     body = mine
-      ? h('div.row', h('span.muted.sp', `Waiting for ${name} to accept.`), h('button.btn.sm.ghost', { onclick: () => db().cancelDuel(d.id) }, 'Cancel'))
+      ? h('div.row', h('span.muted.sp', `Waiting for ${name} to accept.`), h('button.btn.sm.ghost', { onclick: () => db().cancelDuel(d.id).catch(() => toast(`${name} already took it.`)) }, 'Cancel'))
       : h('div.row', h('span.muted.sp', `${name} put up ${T(d.stake)}.`),
-        h('button.btn.sm.ghost', { onclick: () => db().declineDuel(d.id) }, 'Pass'),
+        h('button.btn.sm.ghost', { onclick: () => db().declineDuel(d.id).catch(() => toast('That one is gone already.')) }, 'Pass'),
         h('button.btn.sm', { onclick: () => db().acceptDuel(d.id).catch(() => toast('Not enough balance to match that.')) }, 'Accept'));
   } else if (d.status === 'live') {
     body = d.claims?.[me]

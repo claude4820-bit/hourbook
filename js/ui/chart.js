@@ -3,22 +3,28 @@ import { h } from './dom.js';
 import { accrue, newWallet } from '../core/wallet.js';
 import { DAY } from '../core/time.js';
 
-/** Sample the real balance from ledger points (each holds the balance right after it). */
+/** Sample the real balance from ledger points (each holds the balance right after it).
+ *  Both lines are carried forward point to point, so a long history stays cheap. */
 export function series(ledger, createdAt, from, to, tz, n = 80) {
   const pts = [...ledger].filter((e) => Number.isFinite(e.b)).sort((a, b) => a.ts - b.ts);
   const out = [];
-  let j = -1;
+  let j = -1, yw = null, sw = null;
   for (let i = 0; i <= n; i++) {
     const t = from + ((to - from) * i) / n;
-    while (j + 1 < pts.length && pts[j + 1].ts <= t) j++;
-    const steady = accrue(newWallet(createdAt), Math.max(createdAt, t), tz).b;
-    let you = null;
-    const known = j >= 0 || createdAt >= from - 1; // before the first stored point we only know the start
-    if (t >= createdAt && known) {
-      const base = j >= 0 ? { b: pts[j].b, t: pts[j].ts } : { b: 360, t: createdAt };
-      you = accrue({ ...newWallet(base.t), b: base.b }, t, tz).b;
+    let moved = false;
+    while (j + 1 < pts.length && pts[j + 1].ts <= t) { j++; moved = true; }
+    let steady = null, you = null;
+    if (t >= createdAt) {
+      sw = accrue(sw || newWallet(createdAt), t, tz);
+      steady = sw.b;
+      const known = j >= 0 || createdAt >= from - 1; // before the first stored point we only know the start
+      if (known) {
+        if (moved || !yw) yw = j >= 0 ? { ...newWallet(pts[j].ts), b: pts[j].b } : newWallet(createdAt);
+        yw = accrue(yw, t, tz);
+        you = yw.b;
+      }
     }
-    out.push({ t, you, steady: t >= createdAt ? steady : null });
+    out.push({ t, you, steady });
   }
   return out;
 }

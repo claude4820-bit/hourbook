@@ -25,6 +25,7 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
     Object.defineProperty(globalThis, k, { value: k === 'window' ? w : w[k], configurable: true, writable: true });
   }
   globalThis.requestAnimationFrame = (f) => globalThis.setTimeout(() => f(performance.now()), 16);
+  globalThis.cancelAnimationFrame = (id) => clearTimeout(id);
   globalThis.scrollTo = () => {};
   globalThis.addEventListener = w.addEventListener.bind(w);
   w.HTMLElement.prototype.scrollIntoView = () => {};

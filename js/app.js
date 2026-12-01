@@ -119,15 +119,42 @@ function welcomeView() {
 
 const CHECK_EVERY = 30 * 60e3;
 let hiddenAt = 0;
+let shownAtHide = null;
 function onVisibility() {
   if (S.auth !== 'in') return;
   if (document.hidden) {
     hiddenAt = Date.now();
+    shownAtHide = liveWallet()?.b ?? null;
     db().touch?.().catch(() => {});
-  } else if (hiddenAt && Date.now() - hiddenAt > 10 * 60e3) {
-    S.ui.lastCheck = Date.now();
-    watchDay();
+    return;
   }
+  const away = hiddenAt ? Date.now() - hiddenAt : 0;
+  if (away > 10 * 60e3) { S.ui.lastCheck = Date.now(); watchDay(); }
+  // Payday: the balance counts up through what was earned while the app was closed.
+  if (away > 20 * 60e3 && shownAtHide != null) rollUp(shownAtHide);
+  if (away > 2 * HOUR) {
+    const since = hiddenAt, now = Date.now();
+    const settled = S.bets.filter((b) => b.status !== 'open' && (b.settledAt || 0) > since);
+    S.ui.away = { earned: steady(since, now, tz()).earned, settled: settled.length, won: settled.filter((b) => b.status === 'won').length };
+    changed('ui');
+  }
+}
+
+let rolling = 0;
+function rollUp(from) {
+  const el = document.getElementById('hb-bal');
+  if (!el || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return;
+  const t0 = performance.now(), ms = 900;
+  rolling = t0 + ms;
+  const step = (t) => {
+    const to = liveWallet()?.b ?? from;
+    const k = Math.min(1, (t - t0) / ms);
+    const e = 1 - (1 - k) ** 3;
+    const node = document.getElementById('hb-bal');
+    if (node) node.textContent = T1(from + (to - from) * e);
+    if (k < 1) requestAnimationFrame(step); else rolling = 0;
+  };
+  requestAnimationFrame(step);
 }
 
 function checkIn(now) {
@@ -146,7 +173,7 @@ function tick() {
   const now = Date.now();
   const w = liveWallet();
   const bal = document.getElementById('hb-bal');
-  if (bal) {
+  if (bal && !rolling) {
     bal.textContent = T1(w.b);
     bal.parentElement.classList.toggle('neg', w.b < 0);
   }
@@ -228,7 +255,7 @@ function mainView() {
   }
 }
 
-function sheetView() {
+function sheetView(entering = false) {
   const kind = S.ui.sheet;
   if (!kind) return [];
   if (kind === 'slip' && !S.ui.slip.length) { S.ui.sheet = null; return []; }
@@ -236,7 +263,8 @@ function sheetView() {
     if (kind === 'welcome') { try { localStorage.setItem(WELCOME_KEY, '1'); } catch { /* ignore */ } }
     S.ui.sheet = null; changed('sheet');
   };
-  return [h('div.scrim', { onclick: close }), h('div.sheet', kind === 'welcome' ? welcomeView() : slipView())];
+  const enter = entering ? 'enter' : '';
+  return [h('div.scrim', { class: enter, onclick: close }), h('div.sheet', { class: enter }, kind === 'welcome' ? welcomeView() : slipView())];
 }
 
 function toastsView() {
@@ -303,7 +331,12 @@ function render(keys) {
     mount(shell.main, mainView());
   }
   mount(shell.slip, slipBar());
-  mount(shell.sheet, sheetView());
+  // The slip redraws only for its own changes, so typing a stake is never interrupted.
+  if (keys.has('all') || keys.has('sheet') || keys.has('slip') || keys.has('tips') || S.ui.sheet !== shell.sheetKind) {
+    const entering = !!S.ui.sheet && S.ui.sheet !== shell.sheetKind;
+    mount(shell.sheet, sheetView(entering));
+    shell.sheetKind = S.ui.sheet;
+  }
   mount(shell.toasts, toastsView());
   document.body.classList.toggle('locked', !!S.ui.sheet);
   restoreInputs(snap);

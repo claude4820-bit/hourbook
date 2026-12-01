@@ -10,6 +10,12 @@ import { series, chart, RANGES } from './chart.js';
 import { info, note } from './tips.js';
 import { winnerSide } from './today.js';
 
+/** What the house has kept so far, leaving out stakes on bets still in play. */
+function houseNow(stats, bets) {
+  const open = bets.filter((b) => b.status === 'open').reduce((s, b) => s + b.stake, 0);
+  return houseTake(stats) - open;
+}
+
 function tile(k, v, s, tipKey, cls) {
   return h('div.tile', h('div.k', k, tipKey ? info(tipKey) : null), h('div.v.num', { class: cls || '' }, v), s ? h('div.s', s) : null);
 }
@@ -32,7 +38,9 @@ function chartCard(me, ledger, label) {
   const now = Date.now();
   const range = S.ui.chartRange;
   const from = Math.max(me.createdAt - DAY * 0.02, now - RANGES[range]);
-  const data = series(ledger, me.createdAt, from, now, me.tz);
+  // The wallet itself is the newest known point, even after weeks with no bets.
+  const pts = me.wallet ? [...ledger, { ts: me.wallet.t, b: me.wallet.b }] : ledger;
+  const data = series(pts, me.createdAt, from, now, me.tz);
   const last = data[data.length - 1];
   const gap = last && last.you != null ? last.steady - last.you : null;
   return h('div.card',
@@ -143,7 +151,7 @@ function friendCard() {
     h('div.tiles',
       tile('Balance', T(w.b), null, null, w.b < 0 ? 'neg' : ''),
       tile('Steady You', T(st.b), `${signedT(w.b - st.b)} vs steady`),
-      tile('House take', T(houseTake(f.stats)), null),
+      tile('House take', T(houseNow(f.stats, S.friendBets || [])), null),
       tile('Open bets', String(open), null)),
     h('div', { style: { height: '10px' } }),
     chartCard(f, S.friendLedger || [], `${f.name} vs Steady You`));
@@ -160,10 +168,19 @@ function resultsNeeded() {
     list.map((g) => h('div', { style: { padding: '8px 0', borderTop: '1px solid var(--line)' } },
       h('div', `${g.a.name} vs ${g.b.name}`),
       h('div.chips', { style: { marginTop: '6px' } },
-        [['a', 'ko'], ['a', 'dec'], ['b', 'ko'], ['b', 'dec']].map(([s, m]) => h('button.chipb', {
-          onclick: () => db().setBoxingResult(g.id, { winner: s, method: m, round: null }).then(() => toast('Result saved.')),
-        }, `${(s === 'a' ? g.a : g.b).name.split(' ').slice(-1)[0]} by ${m === 'ko' ? 'KO' : 'decision'}`)),
-        h('button.chipb', { onclick: () => db().setBoxingResult(g.id, { winner: null, method: 'draw', round: null }) }, 'Draw')))));
+        [['a', 'ko'], ['a', 'dec'], ['b', 'ko'], ['b', 'dec'], [null, 'draw']].map(([s, m]) => {
+          const key = `${g.id}|${s}|${m}`;
+          const armed = S.ui.boxConfirm === key;
+          const label = s ? `${(s === 'a' ? g.a : g.b).name.split(' ').slice(-1)[0]} by ${m === 'ko' ? 'KO' : 'decision'}` : 'Draw';
+          // Two taps: results settle bets straight away and can't be taken back.
+          return h(`button.chipb${armed ? '.on' : ''}`, {
+            onclick: () => {
+              if (!armed) { S.ui.boxConfirm = key; changed('ui'); return; }
+              S.ui.boxConfirm = null;
+              db().setBoxingResult(g.id, { winner: s, method: m, round: null }).then(() => toast('Result saved.')).catch(() => toast('Could not save it. Try again.'));
+            },
+          }, armed ? `Tap again: ${label}` : label);
+        })))));
 }
 
 export function walletView() {
@@ -180,7 +197,7 @@ export function walletView() {
       tile('Earned', T(w.earned), `${hours(w.earned)} of pay`),
       tile('Savings interest', signedT(w.saveInt), '5% a week'),
       tile('Debt interest', w.debtInt ? `−${Math.round(w.debtInt).toLocaleString('en-US')} T` : '0 T', '3% a day below zero'),
-      tile('House take', T(houseTake(me.stats)), 'Bets and Plinko', 'house')),
+      tile('House take', T(houseNow(me.stats, S.bets)), 'Bets and Plinko', 'house')),
     note('house'),
     h('div', { style: { height: '10px' } }),
     weekBox(me),

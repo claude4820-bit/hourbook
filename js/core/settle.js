@@ -87,3 +87,30 @@ export function checkSlip(legs, nowMs) {
   }
   return null;
 }
+
+/**
+ * How a leg is doing while its game is on, for the sweat line on open bets.
+ * Returns { text, tone: 'up' | 'down' | 'even' } or null when there's nothing to say yet.
+ */
+export function liveState(leg, game) {
+  if (!game || game.status !== 'in') return null;
+  if (leg.sport === 'nfl' || leg.sport === 'nba') {
+    const s = game.score || {};
+    const h = Number(s.home), a = Number(s.away);
+    if (!Number.isFinite(h) || !Number.isFinite(a)) return null;
+    const mine = leg.side === 'home' ? h - a : a - h;
+    const n = (x) => String(Math.abs(x)).replace(/\.0$/, '');
+    if (leg.market === 'ml') return mine > 0 ? { text: `Up ${n(mine)}`, tone: 'up' } : mine < 0 ? { text: `Down ${n(mine)}`, tone: 'down' } : { text: 'Tied', tone: 'even' };
+    if (leg.market === 'spread') {
+      const x = mine + leg.line;
+      return x > 0 ? { text: `Covering by ${n(x)}`, tone: 'up' } : x < 0 ? { text: `Needs ${n(x)} more`, tone: 'down' } : { text: 'On the number', tone: 'even' };
+    }
+    if (leg.market === 'total') {
+      const left = leg.line - (h + a);
+      if (leg.side === 'over') return left < 0 ? { text: `Over by ${n(left)}`, tone: 'up' } : { text: `${h + a} so far, ${n(left)} to go`, tone: 'even' };
+      return left > 0 ? { text: `${h + a} so far, ${n(left)} to spare`, tone: 'even' } : { text: `Over by ${n(left)}`, tone: 'down' };
+    }
+    return null;
+  }
+  return game.clock ? { text: game.clock, tone: 'even' } : { text: 'Fight is on', tone: 'even' };
+}

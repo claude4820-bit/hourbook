@@ -27,8 +27,12 @@ export function createFirebaseStore(config) {
 
   async function ensureUser(user) {
     const email = (user.email || '').toLowerCase();
-    const allow = await getDoc(doc(db, 'allow', email)).catch(() => null);
-    if (!allow || !allow.exists()) return null;
+    let allow;
+    try { allow = await getDoc(doc(db, 'allow', email)); } catch (e) {
+      if (e?.code === 'permission-denied') throw new Error('Setup isn\'t finished: the game\'s security rules aren\'t published yet.');
+      throw e;
+    }
+    if (!allow.exists()) return null;
     const role = allow.data().role;
     const ref = doc(db, 'users', user.uid);
     const snap = await getDoc(ref);
@@ -50,19 +54,26 @@ export function createFirebaseStore(config) {
   }
 
   function listen(role) {
-    sub(onSnapshot(userRef(), (s) => { S.me = { uid, ...s.data() }; changed('me'); }));
+    const fail = (e) => {
+      console.error(e);
+      S.auth = 'error';
+      S.error = e?.code === 'permission-denied' ? 'Your data couldn\'t be read. The security rules may not be published yet.' : String(e?.message || e);
+      changed('auth');
+    };
+    const warn = (e) => console.warn(e);
+    sub(onSnapshot(userRef(), (s) => { S.me = { uid, ...s.data() }; changed('me'); }, fail));
     sub(onSnapshot(query(collection(db, 'users', uid, 'bets'), orderBy('placedAt', 'desc'), limit(200)), (q) => {
       S.bets = q.docs.map((d) => ({ id: d.id, ...d.data() })); changed('bets');
-    }));
+    }, fail));
     sub(onSnapshot(query(collection(db, 'users', uid, 'ledger'), where('ts', '>=', Date.now() - 35 * DAY), orderBy('ts')), (q) => {
       S.ledger = q.docs.map((d) => d.data()); changed('ledger');
-    }));
+    }, warn));
     sub(onSnapshot(query(collection(db, 'duels'), orderBy('createdAt', 'desc'), limit(40)), (q) => {
       S.duels = q.docs.map((d) => ({ id: d.id, ...d.data() })); changed('duels');
-    }));
+    }, warn));
     sub(onSnapshot(query(collection(db, 'users', uid, 'private'), orderBy('at', 'desc'), limit(300)), (q) => {
       S.priv = q.docs.map((d) => ({ id: d.id, ...d.data() })); changed('priv');
-    }));
+    }, warn));
     if (role === 'host') {
       sub(onSnapshot(collection(db, 'users'), (q) => {
         const other = q.docs.find((d) => d.id !== uid);
@@ -173,8 +184,19 @@ export function createFirebaseStore(config) {
         ledger(tx, { ts: now, kind: 'duel', duelId: id, delta: -d.stake, b: w.b });
       });
     }),
-    cancelDuel: (id) => updateDoc(doc(db, 'duels', id), { status: 'canceled' }),
-    declineDuel: (id) => updateDoc(doc(db, 'duels', id), { status: 'declined' }),
+    // Only an untaken challenge can be called off, so a stake that's already in can never be stranded.
+    cancelDuel: (id) => runTransaction(db, async (tx) => {
+      const dref = doc(db, 'duels', id);
+      const d = (await tx.get(dref)).data();
+      if (d?.status !== 'open' || d.by.uid !== uid) throw new Error('DUEL_TAKEN');
+      tx.update(dref, { status: 'canceled', endedAt: Date.now() });
+    }),
+    declineDuel: (id) => runTransaction(db, async (tx) => {
+      const dref = doc(db, 'duels', id);
+      const d = (await tx.get(dref)).data();
+      if (d?.status !== 'open' || d.by.uid === uid) throw new Error('DUEL_TAKEN');
+      tx.update(dref, { status: 'declined', endedAt: Date.now() });
+    }),
     claimDuel: (id, winnerUid) => runTransaction(db, async (tx) => {
       const dref = doc(db, 'duels', id);
       const d = (await tx.get(dref)).data();

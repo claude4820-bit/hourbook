@@ -40,9 +40,13 @@ service cloud.firestore {
       allow read: if isMe(uid) || isHost();
       allow list: if isHost();
       allow create, update: if isMe(uid);
+      // A bet's time must match the server's clock, so a phone set behind can't bet after a start.
       match /bets/{id} {
         allow read: if isMe(uid) || isHost();
-        allow create, update: if isMe(uid);
+        allow create: if isMe(uid)
+          && request.resource.data.placedAt is number
+          && request.resource.data.placedAt > request.time.toMillis() - 60000
+          && request.resource.data.placedAt < request.time.toMillis() + 60000;
       }
       match /ledger/{id} {
         allow read: if isMe(uid) || isHost();
