@@ -1,0 +1,50 @@
+// One shared state object and a batched re-render.
+import { accrue } from '../core/wallet.js';
+
+export const S = {
+  auth: 'loading', uid: null, role: null, me: null,
+  games: new Map(), bets: [], ledger: [], duels: [], priv: [], free5: null,
+  friend: null, friendLedger: [], friendBets: [],
+  prevSeen: null, hidden: 0,
+  ui: { tab: 'today', sport: 'all', slip: [], betsTab: 'open', open: {}, tips: {}, sheet: null, away: null, playStart: Date.now(), lastCheck: Date.now(), chartRange: 'week' },
+};
+
+let store = null;
+export function setStore(s) { store = s; }
+export function db() { return store; }
+
+const subs = new Set();
+let pending = new Set();
+let raf = 0;
+export function onRender(fn) { subs.add(fn); }
+export function changed(key = 'ui') {
+  pending.add(key);
+  if (raf) return;
+  raf = (globalThis.requestAnimationFrame || ((f) => setTimeout(f, 16)))(() => {
+    raf = 0;
+    const keys = pending; pending = new Set();
+    for (const fn of subs) fn(keys);
+  });
+}
+
+/** Player's time zone. */
+export const tz = () => S.me?.tz || Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/New_York';
+
+/** Live wallet, brought up to this instant. */
+export function liveWallet(me = S.me, now = Date.now()) {
+  if (!me?.wallet) return null;
+  const w = accrue(me.wallet, now, me.tz || tz());
+  // A Plinko ball still falling: its stake is gone but its result isn't shown yet.
+  return me === S.me && S.hidden ? { ...w, b: w.b - S.hidden } : w;
+}
+
+/** Toasts. */
+const toasts = [];
+export function toast(text, action, ms = 3200) {
+  const t = { id: Math.random(), text, action };
+  toasts.push(t);
+  changed('toast');
+  setTimeout(() => { const i = toasts.indexOf(t); if (i >= 0) { toasts.splice(i, 1); changed('toast'); } }, ms);
+}
+export function getToasts() { return toasts; }
+export function dropToast(t) { const i = toasts.indexOf(t); if (i >= 0) { toasts.splice(i, 1); changed('toast'); } }

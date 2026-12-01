@@ -1,0 +1,315 @@
+// Hourbook app shell: sign-in gate, header, tabs, bet slip sheet, toasts.
+import config from './config.js';
+import { h, mount, icon } from './ui/dom.js';
+import { S, setStore, db, onRender, changed, tz, liveWallet, toast, getToasts, dropToast } from './ui/state.js';
+import { todayView } from './ui/today.js';
+import { slipView, slipBar } from './ui/slip.js';
+import { betsView } from './ui/bets.js';
+import { playView } from './ui/play.js';
+import { walletView } from './ui/wallet.js';
+import { payRate, steady } from './core/wallet.js';
+import { startOfLocalDay, nextLocalMidnight, localDateKey, HOUR } from './core/time.js';
+import { T, T1, hours } from './ui/format.js';
+
+const ET = 'America/New_York';
+const TABS = [['today', 'Today'], ['play', 'Play'], ['bets', 'My Bets'], ['wallet', 'Wallet']];
+const WELCOME_KEY = 'hourbook-welcome-v1';
+const root = document.getElementById('app');
+
+let shell = null;
+
+// ---------- boot ----------
+
+async function boot() {
+  let store;
+  if (config?.firebase?.apiKey) {
+    const { createFirebaseStore } = await import('./data/firebase.js');
+    store = createFirebaseStore(config.firebase);
+  } else {
+    const { createDemoStore } = await import('./data/demo.js');
+    store = createDemoStore();
+    S.demo = true;
+  }
+  setStore(store);
+  onRender(render);
+  store.start(S, changed);
+  setInterval(tick, 1000);
+  setInterval(slowTick, 30e3);
+  document.addEventListener('visibilitychange', onVisibility);
+  document.addEventListener('input', (e) => { if (e.target?.dataset) e.target.dataset.dirty = '1'; }, true);
+  changed('auth');
+}
+
+// ---------- watching games, Free 5, duels ----------
+
+let watchedDay = null;
+function watchDay(force = false) {
+  if (S.auth !== 'in' || !S.me) return;
+  const now = Date.now();
+  const z = tz();
+  const key = `${localDateKey(now, z)}|${localDateKey(now, ET)}`;
+  if (!force && key === watchedDay) return;
+  watchedDay = key;
+  // A little before today (late games still going) to a little after (Free 5 runs on New York's day).
+  db().watchGames(startOfLocalDay(now, z) - 18 * HOUR, nextLocalMidnight(now, z) + 12 * HOUR);
+  db().watchFree5(localDateKey(now, ET));
+}
+
+const collecting = new Set();
+function collectDuels() {
+  if (S.auth !== 'in') return;
+  for (const d of S.duels) {
+    const mine = d.by?.uid === S.uid || d.to?.uid === S.uid;
+    if (!mine || d.paid?.[S.uid] || collecting.has(d.id)) continue;
+    if (!['done', 'void', 'canceled', 'declined'].includes(d.status)) continue;
+    collecting.add(d.id);
+    db().collectDuel(d.id).then(() => {
+      if (d.status === 'done' && d.winner === S.uid) toast(`You won the 1v1 · +${T(d.stake * 2)}`);
+      else if (d.status === 'void') toast('You two tapped different winners, so both stakes came back.');
+    }).catch((e) => { console.warn(e); collecting.delete(d.id); });
+  }
+}
+
+// ---------- the "while you were away" note and first-run welcome ----------
+
+let awayDone = false;
+function maybeAway() {
+  if (awayDone || S.auth !== 'in' || !S.me?.wallet) return;
+  awayDone = true;
+  const now = Date.now();
+  const since = S.prevSeen;
+  if (!since || now - since < 2 * HOUR) return;
+  setTimeout(() => {
+    const earned = steady(since, now, tz()).earned;
+    const settled = S.bets.filter((b) => b.status !== 'open' && (b.settledAt || 0) > since);
+    S.ui.away = { earned, settled: settled.length, won: settled.filter((b) => b.status === 'won').length };
+    changed('ui');
+  }, 1500);
+}
+
+function maybeWelcome() {
+  if (S.auth !== 'in' || !S.me?.wallet) return;
+  let seen = true;
+  try { seen = !!localStorage.getItem(WELCOME_KEY); } catch { /* private mode */ }
+  if (seen || S.ui.sheet) return;
+  S.ui.sheet = 'welcome';
+}
+
+function welcomeView() {
+  const close = () => {
+    try { localStorage.setItem(WELCOME_KEY, '1'); } catch { /* ignore */ }
+    S.ui.sheet = null; changed('sheet');
+  };
+  const rows = [
+    ['Your pay is in T', '15 T an hour on weekdays and 30 T on weekends, even while the app is closed.'],
+    ['1 T is 4 minutes', 'So 15 T is an hour of work, and a 60 T bet is 4 hours.'],
+    ['Saving grows', 'Whatever you keep earns 5% a week.'],
+    ['You can borrow', `Down to −1,800 T. Below zero it grows 3% a day until your pay clears it.`],
+    ['Today\'s games', 'Every game is open until it starts. Plinko and 1v1s with Ram are under Play.'],
+  ];
+  return h('div',
+    h('div.grab'),
+    h('h3', 'Welcome to Hourbook'),
+    rows.map(([k, v]) => h('div', { style: { padding: '8px 0', borderTop: '1px solid var(--line)' } }, h('b', k), h('div.muted', { style: { fontSize: '14px' } }, v))),
+    h('div.muted', { style: { fontSize: '14px', margin: '10px 0 14px' } }, `You start with ${T(360)}. That's ${hours(360)} of pay.`),
+    h('button.btn', { onclick: close }, 'Let\'s go'));
+}
+
+// ---------- gentle half-hour check-in ----------
+
+const CHECK_EVERY = 30 * 60e3;
+let hiddenAt = 0;
+function onVisibility() {
+  if (S.auth !== 'in') return;
+  if (document.hidden) {
+    hiddenAt = Date.now();
+    db().touch?.().catch(() => {});
+  } else if (hiddenAt && Date.now() - hiddenAt > 10 * 60e3) {
+    S.ui.lastCheck = Date.now();
+    watchDay();
+  }
+}
+
+function checkIn(now) {
+  if (document.hidden || S.auth !== 'in' || !S.me?.wallet) return;
+  if (now - S.ui.lastCheck < CHECK_EVERY) return;
+  S.ui.lastCheck = now;
+  const w = liveWallet();
+  const st = steady(S.me.createdAt, now, tz());
+  toast(`Half an hour in. You're at ${T(w.b)}, Steady You is at ${T(st.b)}.`, { label: 'OK', run: () => {} }, 9000);
+}
+
+// ---------- ticks ----------
+
+function tick() {
+  if (S.auth !== 'in' || !S.me?.wallet) return;
+  const now = Date.now();
+  const w = liveWallet();
+  const bal = document.getElementById('hb-bal');
+  if (bal) {
+    bal.textContent = T1(w.b);
+    bal.parentElement.classList.toggle('neg', w.b < 0);
+  }
+  const rate = document.getElementById('hb-rate');
+  if (rate) rate.textContent = `+${payRate(now, tz())} T/h`;
+  const hero = document.getElementById('hero-bal');
+  if (hero) hero.textContent = T1(w.b);
+  checkIn(now);
+}
+
+function slowTick() {
+  watchDay();
+  const el = document.activeElement;
+  if (el && /INPUT|TEXTAREA|SELECT/.test(el.tagName)) return; // don't disturb typing
+  changed('clock');
+}
+
+// ---------- rendering ----------
+
+function gate() {
+  const a = S.auth;
+  const brand = h('h1', 'HOUR', h('span', { style: { color: 'var(--acc)' } }, 'BOOK'));
+  if (a === 'loading' || a === 'checking') return h('div.gate', brand, h('p', 'Loading…'));
+  if (a === 'denied') {
+    return h('div.gate', brand,
+      h('p', `${S.email || 'This account'} isn't on the list yet.`),
+      h('p', 'Ask Ram to add this Google account, then sign in again.'),
+      h('button.btn.ghost', { onclick: () => db().signOut() }, 'Use another account'));
+  }
+  if (a === 'error') {
+    return h('div.gate', brand,
+      h('p', 'Something went wrong while signing in.'),
+      S.error ? h('p.dim', { style: { fontSize: '13px' } }, S.error) : null,
+      h('button.btn', { onclick: () => location.reload() }, 'Try again'));
+  }
+  return h('div.gate', brand,
+    h('p', 'Bet the clock. Your pay comes in T, earned by the hour, and every game on today\'s board is fair game.'),
+    h('button.btn', {
+      onclick: (e) => {
+        e.currentTarget.disabled = true;
+        db().signIn().catch((err) => { console.warn(err); toast('Sign-in didn\'t finish. Try again.'); changed('auth'); });
+      },
+    }, 'Sign in with Google'));
+}
+
+function header() {
+  const w = liveWallet();
+  const now = Date.now();
+  return h('header.top',
+    h('div.brand', 'HOUR', h('b', 'BOOK'), S.demo ? h('span.dim', { style: { letterSpacing: 0, fontWeight: 500, marginLeft: '8px', fontSize: '11px' } }, 'DEMO') : null),
+    h('button.bal', { class: w && w.b < 0 ? 'neg' : '', onclick: () => go('wallet') },
+      h('span.v.num', { id: 'hb-bal' }, w ? T1(w.b) : '…'),
+      h('span.r.num', { id: 'hb-rate' }, `+${payRate(now, tz())} T/h`)));
+}
+
+function nav() {
+  const open = S.bets.filter((b) => b.status === 'open').length;
+  const duelsWaiting = S.duels.filter((d) => d.status === 'open' && d.by?.uid !== S.uid).length;
+  return h('nav.bot', TABS.map(([k, label]) => h(`button${S.ui.tab === k ? '.on' : ''}`, { onclick: () => go(k) },
+    icon(k === 'bets' ? 'bets' : k),
+    k === 'bets' && open ? h('span.badge.num', String(open)) : null,
+    k === 'play' && duelsWaiting ? h('span.badge.num', String(duelsWaiting)) : null,
+    h('span', label))));
+}
+
+function go(tab) {
+  if (S.ui.tab === tab) { scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  S.ui.tab = tab;
+  changed('ui');
+  requestAnimationFrame(() => scrollTo({ top: 0 }));
+}
+
+function mainView() {
+  switch (S.ui.tab) {
+    case 'play': return playView();
+    case 'bets': return betsView();
+    case 'wallet': return walletView();
+    default: return todayView();
+  }
+}
+
+function sheetView() {
+  const kind = S.ui.sheet;
+  if (!kind) return [];
+  if (kind === 'slip' && !S.ui.slip.length) { S.ui.sheet = null; return []; }
+  const close = () => {
+    if (kind === 'welcome') { try { localStorage.setItem(WELCOME_KEY, '1'); } catch { /* ignore */ } }
+    S.ui.sheet = null; changed('sheet');
+  };
+  return [h('div.scrim', { onclick: close }), h('div.sheet', kind === 'welcome' ? welcomeView() : slipView())];
+}
+
+function toastsView() {
+  return getToasts().map((t) => h('div.toast', h('span', t.text),
+    t.action ? h('button', { onclick: () => { dropToast(t); t.action.run?.(); } }, t.action.label) : null));
+}
+
+/** Remember what the person is typing so a re-render doesn't eat it. */
+function snapshotInputs() {
+  const out = { focus: null, keep: new Map() };
+  const a = document.activeElement;
+  if (a && a.id && /INPUT|TEXTAREA/.test(a.tagName)) {
+    let sel = null;
+    try { sel = [a.selectionStart, a.selectionEnd]; } catch { /* number inputs */ }
+    out.focus = { id: a.id, value: a.value, sel };
+  }
+  for (const el of document.querySelectorAll('input[id][data-dirty]')) out.keep.set(el.id, el.value);
+  return out;
+}
+
+function restoreInputs(snap) {
+  for (const [id, v] of snap.keep) {
+    const el = document.getElementById(id);
+    if (el && !el.dataset.dirty && el.dataset.keep != null) { el.value = v; el.dataset.dirty = '1'; }
+  }
+  const f = snap.focus;
+  if (!f) return;
+  const el = document.getElementById(f.id);
+  if (!el) return;
+  if (el !== document.activeElement) {
+    if (el.value !== f.value) { el.value = f.value; el.dispatchEvent(new Event('input', { bubbles: true })); }
+    el.focus({ preventScroll: true });
+    if (f.sel && f.sel[0] != null) { try { el.setSelectionRange(f.sel[0], f.sel[1]); } catch { /* ignore */ } }
+  }
+}
+
+function render(keys) {
+  if (S.auth !== 'in') {
+    shell = null;
+    mount(root, gate(), h('div.toasts', toastsView()));
+    return;
+  }
+  if (!S.me?.wallet) { shell = null; mount(root, h('div.gate', h('p', 'Loading your wallet…'))); return; }
+
+  watchDay();
+  maybeAway();
+  maybeWelcome();
+  if (keys.has('duels') || keys.has('auth')) collectDuels();
+
+  if (!shell) {
+    shell = { top: h('div'), main: h('main'), slip: h('div'), nav: h('div'), sheet: h('div'), toasts: h('div.toasts') };
+    mount(root, shell.top, shell.main, shell.slip, shell.nav, shell.sheet, shell.toasts);
+    keys = new Set(['all']);
+  }
+  const only = (...k) => [...keys].every((x) => k.includes(x));
+  const snap = snapshotInputs();
+
+  if (only('toast')) { mount(shell.toasts, toastsView()); return; }
+  if (!only('sheet', 'toast', 'tips')) {
+    mount(shell.top, header());
+    mount(shell.main, mainView());
+    mount(shell.nav, nav());
+  } else if (keys.has('tips')) {
+    mount(shell.main, mainView());
+  }
+  mount(shell.slip, slipBar());
+  mount(shell.sheet, sheetView());
+  mount(shell.toasts, toastsView());
+  document.body.classList.toggle('locked', !!S.ui.sheet);
+  restoreInputs(snap);
+}
+
+boot().catch((e) => {
+  console.error(e);
+  mount(root, h('div.gate', h('h1', 'HOURBOOK'), h('p', 'The app couldn\'t start. Reload to try again.'), h('p.dim', String(e.message || e))));
+});
