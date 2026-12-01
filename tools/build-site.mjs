@@ -14,9 +14,17 @@ const NEEDED = ['apiKey', 'authDomain', 'projectId', 'appId'];
 
 /** Turn the pasted config into an object, or explain what's wrong without printing it. */
 export function parseConfig(text) {
-  const raw = String(text || '').trim();
+  // Phones swap in curly quotes and odd spaces when copying, so put plain ones back.
+  let raw = String(text || '')
+    .replace(/[\u201C\u201D\u201E\u201F\u2033]/g, '"')
+    .replace(/[\u2018\u2019\u201A\u201B\u2032]/g, "'")
+    .replace(/[\u00A0\u2007\u202F]/g, ' ')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .trim();
   if (!raw) return null;
   try { return check(JSON.parse(raw)); } catch (e) { if (e.code === 'CONFIG') throw e; }
+  // Just the lines inside the braces, with no braces around them.
+  if (!raw.includes('{') && /\bapiKey\s*:/.test(raw)) raw = `{${raw.replace(/;\s*$/, '')}}`;
   const at = raw.search(/firebaseConfig\s*=/);
   const a = raw.indexOf('{', at < 0 ? 0 : at);
   let depth = 0, b = -1;
@@ -40,6 +48,10 @@ function check(obj) {
   if (!obj || typeof obj !== 'object') throw fail('FIREBASE_CONFIG is not an object.');
   const missing = NEEDED.filter((k) => typeof obj[k] !== 'string' || !obj[k]);
   if (missing.length) throw fail(`FIREBASE_CONFIG is missing ${missing.join(', ')}.`);
+  if (/[\u2022\u25CF\u00B7*]|\.{3}|…/.test(obj.apiKey)) {
+    throw fail('FIREBASE_CONFIG has a hidden apiKey (dots instead of letters). Copy the config again so the whole key shows.');
+  }
+  if (!/^AIza[\w-]{35}$/.test(obj.apiKey)) console.warn('Warning: the apiKey in FIREBASE_CONFIG does not look like a Firebase web key. Sign-in may fail.');
   const keep = ['apiKey', 'authDomain', 'projectId', 'storageBucket', 'messagingSenderId', 'appId'];
   return Object.fromEntries(keep.filter((k) => obj[k]).map((k) => [k, String(obj[k])]));
 }
