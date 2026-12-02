@@ -5,10 +5,11 @@ import { steady, payRate, CREDIT_LIMIT } from '../core/wallet.js';
 import { houseTake } from '../core/recap.js';
 import { records, bounceBack } from '../core/dart.js';
 import { startOfLocalWeek, localParts, DAY } from '../core/time.js';
-import { T, T1, signedT, hours, money, dayLabel, clock } from './format.js';
+import { T, tNum, signedT, hours, money, dayLabel, clock } from './format.js';
 import { series, chart, RANGES } from './chart.js';
 import { info, note } from './tips.js';
-import { flash } from './fx.js';
+import { tilt } from './motion.js';
+import { soundPill } from './sound.js';
 import { winnerSide } from './today.js';
 
 /** What the house has kept so far, leaving out stakes on bets still in play. */
@@ -17,23 +18,37 @@ function houseNow(stats, bets) {
   return houseTake(stats) - open;
 }
 
-function tile(k, v, s, tipKey, cls) {
-  return h('div.tile', h('div.k', k, tipKey ? info(tipKey) : null), h('div.v.num', { class: cls || '' }, v), s ? h('div.s', s) : null);
+/** One ledger line: what it is on the left, the number on the right. */
+function row(k, sub, v, cls, tipKey) {
+  return h('div.lr',
+    h('div.lk', h('div', h('span', k, tipKey ? info(tipKey) : null), sub ? h('span.ls', sub) : null)),
+    h('div.lv.num', { class: cls || '' }, v));
 }
 
+/** The time card: your balance, what's in play, what you've earned and kept. */
 function hero(me, w) {
   const now = Date.now();
   const rate = payRate(now, me.tz);
   const neg = w.b < 0;
-  return h('div.card.hero',
-    h('div.h', 'Balance'),
-    h('div.v.num', { id: 'hero-bal', class: neg ? 'neg' : '' }, T1(w.b)),
+  const inPlay = S.bets.filter((b) => b.status === 'open').reduce((s, b) => s + b.stake, 0);
+  const kept = S.priv.filter((p) => p.kind === 'here').reduce((s, p) => s + (Number(p.dollars) || 0), 0);
+  const n = h('span.n', tNum(w.b));
+  n.dataset.v = n.textContent;
+  return tilt(h('div.tcard',
+    h('i.sheen'),
+    h('div.tc-top', h('span.brandk', 'HOURBOOK TIME CARD'), soundPill()),
+    h('div.kick', neg ? 'Below zero' : 'Ready to play'),
+    h('div.v.num', { id: 'hero-bal', class: neg ? 'neg' : '' }, n, h('span.u', 'T')),
     h('div.h', neg
-      ? h('span', `Below zero. Your pay clears it first.`, info('debt'))
+      ? h('span', 'Your pay clears it first.', info('debt'))
       : h('span', `Earning ${rate} T an hour right now`, info('hours'))),
     note('debt'), note('hours'),
-    h('div.dim', { style: { fontSize: '12px', marginTop: '6px' } }, `You can go down to −${CREDIT_LIMIT.toLocaleString('en-US')} T.`),
-    payBar(me, w, now));
+    h('div.tc-cols',
+      h('div', h('div.k', 'In play'), h('div.v2.num', T(inPlay))),
+      h('div', h('div.k', 'Earned'), h('div.v2.num', T(w.earned))),
+      h('div', h('div.k', 'Kept'), h('div.v2.num.pos', money(kept)))),
+    payBar(me, w, now),
+    h('div.dim', { style: { fontSize: '12px', marginTop: '8px' } }, `You can go down to −${CREDIT_LIMIT.toLocaleString('en-US')} T.`)));
 }
 
 // ---------- the next T of pay, filling up (adapted from Gemini's idea) ----------
@@ -63,7 +78,6 @@ export function payTick(me, w, now = Date.now()) {
   const fill = el.querySelector('.pfill');
   // A new T just landed: jump back to empty instead of sliding backwards.
   fill.classList.toggle('snap', payWhole != null && p.whole !== payWhole);
-  if (p.whole !== payWhole && payWhole != null) flash(el, 'tick');
   fill.style.transform = `scaleX(${p.frac.toFixed(3)})`;
   el.querySelector('.left').textContent = p.left;
   payWhole = p.whole;
@@ -139,7 +153,7 @@ function pocketCard(me) {
     h('div.row', h('b', 'Pocket'), info('pocket'), h('div.sp'), h('span.dim', { style: { fontSize: '12px' } }, 'Private')),
     note('pocket'),
     h('div.row', { style: { marginTop: '8px' } },
-      h('div.sp', h('div.dim', { style: { fontSize: '12px' } }, 'Kept in your pocket'), h('div.big.num', { style: { color: 'var(--gold)' } }, money(kept))),
+      h('div.sp', h('div.dim', { style: { fontSize: '12px' } }, 'Kept in your pocket'), h('div.big.num.pos', money(kept))),
       h('div', { style: { textAlign: 'right' } }, h('div.dim', { style: { fontSize: '12px' } }, 'Played here instead'), h('div.num', `${here.length}`))),
     pin ? h('div', h('div.bar', h('b', { style: { width: `${Math.min(100, (kept / pin.dollars) * 100)}%` } })),
       h('div.row', h('span.muted.sp', { style: { fontSize: '13px' } }, kept >= pin.dollars ? `${pin.name}: yours.` : `${pin.name}`), h('span.num.dim', { style: { fontSize: '13px' } }, `${money(Math.min(kept, pin.dollars))} of ${money(pin.dollars)}`))) : null,
@@ -190,11 +204,11 @@ function friendCard() {
   const open = (S.friendBets || []).filter((b) => b.status === 'open').length;
   return h('div',
     h('div.sec', h('span', `${f.name}'s wallet`), h('span', f.lastSeen ? `Seen ${dayLabel(f.lastSeen, tz())} ${clock(f.lastSeen, tz())}` : '')),
-    h('div.tiles',
-      tile('Balance', T(w.b), null, null, w.b < 0 ? 'neg' : ''),
-      tile('Steady You', T(st.b), `${signedT(w.b - st.b)} vs steady`),
-      tile('House take', T(houseNow(f.stats, S.friendBets || [])), null),
-      tile('Open bets', String(open), null)),
+    h('div.card', h('div.ledger',
+      row('Balance', null, T(w.b), w.b < 0 ? 'neg' : ''),
+      row('Steady You', `${signedT(w.b - st.b)} vs steady`, T(st.b)),
+      row('House take', null, T(houseNow(f.stats, S.friendBets || []))),
+      row('Open bets', null, String(open)))),
     h('div', { style: { height: '10px' } }),
     chartCard(f, S.friendLedger || [], `${f.name} vs Steady You`));
 }
@@ -235,13 +249,13 @@ export function walletView() {
     S.role === 'host' ? h('div.sec', h('span', 'Your wallet')) : null,
     hero(me, w),
     chartCard(me, S.ledger),
-    h('div.tiles',
-      tile('Earned', T(w.earned), `${hours(w.earned)} of pay`),
-      tile('Savings interest', signedT(w.saveInt), '5% a week'),
-      tile('Debt interest', w.debtInt ? `−${Math.round(w.debtInt).toLocaleString('en-US')} T` : '0 T', '3% a day below zero', null, w.debtInt ? 'neg' : 'plain'),
-      tile('House take', T(houseNow(me.stats, S.bets)), 'Bets and Plinko', 'house', 'plain')),
-    note('house'),
-    h('div', { style: { height: '10px' } }),
+    h('div.sec', h('span', 'The ledger')),
+    h('div.card', h('div.ledger',
+      row('Earned', `${hours(w.earned)} of pay`, T(w.earned)),
+      row('Savings interest', '5% a week', signedT(w.saveInt), w.saveInt > 0.5 ? 'pos' : ''),
+      row('Debt interest', '3% a day below zero', w.debtInt ? `−${Math.round(w.debtInt).toLocaleString('en-US')} T` : '0 T', w.debtInt ? 'neg' : ''),
+      row('House take', 'Bets and Plinko', T(houseNow(me.stats, S.bets)), '', 'house')),
+      note('house')),
     weekBox(me),
     pocketCard(me),
     settingsCard(me));

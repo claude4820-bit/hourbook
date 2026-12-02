@@ -183,3 +183,42 @@ export function scoreUp(g) {
   if (!was || reduced()) return {};
   return { away: cur.away > was.away, home: cur.home > was.home };
 }
+
+// ---------- the Wallet time card leans with your thumb ----------
+
+/** Drag across the time card and it tilts a few degrees toward your finger, with a soft
+ *  light that follows it. Let go and it settles flat. Still under reduced motion. */
+export function tilt(card) {
+  if (reduced() || !card?.addEventListener) return card;
+  let on = false, raf = 0, rect = null;
+  const lean = (rx, ry, sx, sy) => {
+    card.style.setProperty('--rx', `${rx.toFixed(2)}deg`);
+    card.style.setProperty('--ry', `${ry.toFixed(2)}deg`);
+    card.style.setProperty('--sx', `${sx.toFixed(1)}%`);
+    card.style.setProperty('--sy', `${sy.toFixed(1)}%`);
+  };
+  const move = (e) => {
+    if (!on || !rect?.width) return;
+    const px = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const py = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(() => lean((0.5 - py) * 6, (px - 0.5) * 8, px * 100, py * 100));
+  };
+  const end = () => {
+    if (!on) return;
+    on = false;
+    cancelAnimationFrame(raf);
+    card.classList.remove('tilt');
+    lean(0, 0, 50, 30);
+  };
+  card.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    rect = card.getBoundingClientRect();
+    on = true;
+    card.classList.add('tilt');
+    move(e);
+  });
+  card.addEventListener('pointermove', move);
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) card.addEventListener(ev, end);
+  return card;
+}

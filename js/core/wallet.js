@@ -3,11 +3,16 @@
 // so a balance can be brought up to date after months away in one call.
 import { nextLocalMidnight, isWeekend, HOUR, DAY } from './time.js';
 
-export const PAY_WEEKDAY = 15;            // T per hour
-export const PAY_WEEKEND = 30;            // T per hour, Saturday and Sunday local
+export const PAY_WEEKDAY = 8;             // T per hour
+export const PAY_WEEKEND = 16;            // T per hour, Saturday and Sunday local
+// Pay dropped from 15 and 30 T an hour on Dec 2, 2026 (midnight in New York).
+// Time before then still pays the old rates, so nothing already earned changes.
+export const RATE_CHANGE_AT = Date.UTC(2026, 11, 2, 5, 0);
+export const OLD_PAY_WEEKDAY = 15;
+export const OLD_PAY_WEEKEND = 30;
 export const START_BALANCE = 360;
 export const CREDIT_LIMIT = 1800;         // balance may go down to -1800
-export const T_MINUTES = 4;               // 1 T = 4 minutes of work
+export const T_MINUTES = 60 / PAY_WEEKDAY; // 1 T = 7.5 minutes of work (8 T is an hour)
 export const SAVE_RATE = Math.log(1.05) / (7 * DAY);   // per ms, continuous
 export const DEBT_RATE = Math.log(1.03) / DAY;         // per ms, continuous
 
@@ -48,14 +53,15 @@ function stretch(w, a, dt) {
   return { b, earned: w.earned + earned, saveInt: w.saveInt + saveInt, debtInt: w.debtInt + debtInt };
 }
 
-/** Bring a wallet up to toMs. Splits at local midnights so weekend pay is exact. */
+/** Bring a wallet up to toMs. Splits at local midnights so weekend pay is exact,
+ *  and at the day the pay rates changed. */
 export function accrue(w, toMs, tz) {
   if (!(toMs > w.t)) return { ...w };
   let cur = { ...w };
   let t = w.t;
   while (t < toMs) {
-    const end = Math.min(nextLocalMidnight(t, tz), toMs);
-    const perHour = isWeekend(t, tz) ? PAY_WEEKEND : PAY_WEEKDAY;
+    const end = Math.min(nextLocalMidnight(t, tz), toMs, t < RATE_CHANGE_AT ? RATE_CHANGE_AT : Infinity);
+    const perHour = payRate(t, tz);
     const next = stretch(cur, perHour / HOUR, end - t);
     cur = { ...cur, ...next, t: end };
     t = end;
@@ -84,7 +90,7 @@ export function steady(startMs, toMs, tz) {
   return accrue(newWallet(startMs), toMs, tz);
 }
 
-/** T to hours and minutes of work, e.g. 135 T -> "9h". */
+/** T to hours and minutes of work, e.g. 72 T -> "9h". */
 export function tToHours(t) {
   const mins = Math.round(Math.abs(t) * T_MINUTES);
   const h = Math.floor(mins / 60), m = mins % 60;
@@ -92,7 +98,9 @@ export function tToHours(t) {
   return m ? `${h}h ${m}m` : `${h}h`;
 }
 
-/** Pay rate now, in T per hour. */
+/** Pay rate at an instant, in T per hour. */
 export function payRate(ms, tz) {
-  return isWeekend(ms, tz) ? PAY_WEEKEND : PAY_WEEKDAY;
+  const old = ms < RATE_CHANGE_AT;
+  if (isWeekend(ms, tz)) return old ? OLD_PAY_WEEKEND : PAY_WEEKEND;
+  return old ? OLD_PAY_WEEKDAY : PAY_WEEKDAY;
 }

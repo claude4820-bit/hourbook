@@ -1,4 +1,4 @@
-// Small motion effects: count-ups, the tap pop, a win burst, and the opening race
+// Small motion effects: count-ups, the tap pop, odometer digits, and the opening race
 // between two balance lines. Everything checks reduced motion first and does the
 // work once, so a re-render never replays it.
 import { h } from './dom.js';
@@ -36,25 +36,26 @@ export function flash(el, cls = 'pop') {
   el.addEventListener('animationend', () => el.classList.remove(cls), { once: true });
 }
 
-/** A short, gentle burst of lime and gold bits for a win. */
-export function confetti(n = 36) {
-  if (reduced() || !globalThis.document) return;
-  const colors = ['#b8ff2c', '#ffc845', '#00e5ff', '#f4f7fb'];
-  const box = h('div.confetti', Array.from({ length: n }, (_, i) => {
-    const el = h('i', { style: {
-      left: `${Math.random() * 100}%`, background: colors[i % colors.length],
-      animationDelay: `${Math.random() * 0.25}s`, animationDuration: `${1.2 + Math.random() * 0.8}s`,
-    } });
-    el.style.setProperty('--dx', `${(Math.random() - 0.5) * 120}px`);
-    el.style.setProperty('--r', `${(Math.random() - 0.5) * 720}deg`);
-    return el;
+/**
+ * Odometer: only the digits that changed roll into place, up when the number grows and
+ * down when it shrinks, so the number never wobbles sideways. The old digit is drawn by
+ * CSS from data-o, so the element's text is always just the new value.
+ */
+export function roll(el, text) {
+  if (!el) return;
+  text = String(text);
+  const old = el.dataset.v ?? el.textContent;
+  el.dataset.v = text;
+  if (old === text) return;
+  if (reduced() || !old || old.length !== text.length || !globalThis.document) { el.textContent = text; return; }
+  const up = asNum(text) >= asNum(old);
+  el.replaceChildren(...[...text].map((c, i) => {
+    if (c === old[i] || !/\d/.test(c) || !/\d/.test(old[i])) return document.createTextNode(c);
+    const i2 = h('i', { 'data-o': old[i] }, c);
+    return h('span.dg', { class: up ? 'up' : 'dn' }, i2);
   }));
-  document.body.appendChild(box);
-  setTimeout(() => box.remove(), 2400);
 }
-
-/** Two drifting lights behind the page. */
-export function orbs() { return h('div.orbs', { 'aria-hidden': 'true' }, h('i'), h('i')); }
+const asNum = (s) => Number(String(s).replace(/−/g, '-').replace(/[^\d.-]/g, '')) || 0;
 
 /**
  * The opening race: each line draws in from the left with a glowing head.
@@ -78,10 +79,10 @@ export function race(canvas, lines, { ms = 1550, onDone } = {}) {
   const Y = (v) => pad.t + (H - pad.t - pad.b) * (1 - (v - lo) / (hi - lo));
   const paint = (k) => {
     ctx.clearRect(0, 0, W, H);
-    ctx.strokeStyle = 'rgba(255,255,255,0.06)'; ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(255,255,255,0.07)'; ctx.lineWidth = 1;
     for (let i = 1; i < 5; i++) { const x = Math.round(X(i / 5)) + 0.5; ctx.beginPath(); ctx.moveTo(x, pad.t - 6); ctx.lineTo(x, H); ctx.stroke(); }
     if (lo < 0 && hi > 0) {
-      ctx.strokeStyle = 'rgba(255,59,92,0.25)'; ctx.setLineDash([3, 4]);
+      ctx.strokeStyle = 'rgba(201,122,126,0.3)'; ctx.setLineDash([3, 4]);
       ctx.beginPath(); ctx.moveTo(pad.l, Y(0)); ctx.lineTo(W - pad.r, Y(0)); ctx.stroke(); ctx.setLineDash([]);
     }
     for (const l of usable) {
@@ -92,7 +93,7 @@ export function race(canvas, lines, { ms = 1550, onDone } = {}) {
       if (pts.length < 2) continue;
       // soft fill under the line
       const grd = ctx.createLinearGradient(0, pad.t, 0, H);
-      grd.addColorStop(0, hexA(l.color, 0.22)); grd.addColorStop(1, hexA(l.color, 0));
+      grd.addColorStop(0, hexA(l.color, 0.14)); grd.addColorStop(1, hexA(l.color, 0));
       ctx.beginPath(); ctx.moveTo(X(pts[0][0]), Y(pts[0][1]));
       for (const p of pts) ctx.lineTo(X(p[0]), Y(p[1]));
       ctx.lineTo(X(pts[pts.length - 1][0]), H); ctx.lineTo(X(pts[0][0]), H); ctx.closePath();
@@ -102,9 +103,8 @@ export function race(canvas, lines, { ms = 1550, onDone } = {}) {
       ctx.strokeStyle = l.color; ctx.lineWidth = 2.4; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
       ctx.setLineDash(l.dash || []); ctx.stroke(); ctx.setLineDash([]);
       const end = pts[pts.length - 1];
-      ctx.shadowColor = l.color; ctx.shadowBlur = 14; ctx.fillStyle = l.color;
-      ctx.beginPath(); ctx.arc(X(end[0]), Y(end[1]), 4, 0, Math.PI * 2); ctx.fill();
-      ctx.shadowBlur = 0;
+      ctx.fillStyle = l.color;
+      ctx.beginPath(); ctx.arc(X(end[0]), Y(end[1]), 3.5, 0, Math.PI * 2); ctx.fill();
     }
   };
   if (reduced() || !globalThis.requestAnimationFrame) { paint(1); onDone?.(); return; }
