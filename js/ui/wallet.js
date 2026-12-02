@@ -4,7 +4,7 @@ import { S, changed, db, liveWallet, tz, toast } from './state.js';
 import { steady, payRate, CREDIT_LIMIT } from '../core/wallet.js';
 import { houseTake } from '../core/recap.js';
 import { records, bounceBack } from '../core/dart.js';
-import { startOfLocalWeek, DAY } from '../core/time.js';
+import { startOfLocalWeek, localParts, DAY } from '../core/time.js';
 import { T, T1, signedT, hours, money, dayLabel, clock } from './format.js';
 import { series, chart, RANGES } from './chart.js';
 import { info, note } from './tips.js';
@@ -50,8 +50,13 @@ function chartCard(me, ledger, label) {
         h(`button${range === 'month' ? '.on' : ''}`, { onclick: () => { S.ui.chartRange = 'month'; changed('ui'); } }, 'Month'))),
     note('steady'),
     chart(data),
-    h('div.legend', h('span', h('i', { style: { background: 'var(--acc)' } }), 'You'), h('span', h('i', { style: { background: '#8d96a3' } }), 'Steady You'),
+    h('div.legend', h('span', h('i', { style: { background: 'var(--volt)' } }), 'You'), h('span', h('i', { style: { background: '#8b97ab' } }), 'Steady You'),
       h('span.sp'), gap != null ? h('span.num', gap > 0 ? `Steady You +${Math.round(gap).toLocaleString('en-US')}` : `You +${Math.round(-gap).toLocaleString('en-US')}`) : null));
+}
+
+function weekStartLabel(ws, tz) {
+  const p = localParts(ws, tz);
+  return `Mon ${p.m}/${p.d}`;
 }
 
 function weekBox(me) {
@@ -68,7 +73,8 @@ function weekBox(me) {
   const duels = S.duels.filter((d) => d.status === 'done' && (d.endedAt || 0) >= ws && (d.by.uid === S.uid || d.to?.uid === S.uid));
   const dw = duels.filter((d) => d.winner === S.uid).length;
   const bb = bounceBack(S.bets.slice(0, 60));
-  const earned = steady(ws, now, me.tz).earned;
+  // Pay counts from the later of the week's start and the player's first sign-in.
+  const earned = steady(Math.max(ws, me.createdAt || ws), now, me.tz).earned;
   const rows = [
     ['Record', `${r.you.w}-${r.you.l}`],
     ['Dart', `${r.dart.w}-${r.dart.l}`],
@@ -80,7 +86,7 @@ function weekBox(me) {
   ];
   if (bb.n >= 4 && bb.afterLoss && bb.afterWin) rows.push([h('span', 'Next bet after a loss', info('bounce')), `${bb.afterLoss.toFixed(1)}x · after a win ${bb.afterWin.toFixed(1)}x`]);
   return h('div.card',
-    h('div.row', h('b', 'Box score'), h('div.sp'), h('span.dim', { style: { fontSize: '12px' } }, `Week of ${dayLabel(ws, me.tz)}`)),
+    h('div.row', h('b', 'Box score'), h('div.sp'), h('span.dim', { style: { fontSize: '12px' } }, `Week of ${weekStartLabel(ws, me.tz)}`)),
     note('bounce'),
     h('table.box', h('tbody', rows.map(([k, v]) => h('tr', h('td.muted', k), h('td.num', v))))));
 }
@@ -94,7 +100,7 @@ function pocketCard(me) {
   const clean = lastReal ? Math.floor((Date.now() - lastReal) / DAY) : null;
   const wage = Number(me.settings?.wage) || 15;
   const ui = S.ui;
-  return h('div.card',
+  return h('div.card.pocket',
     h('div.row', h('b', 'Pocket'), info('pocket'), h('div.sp'), h('span.dim', { style: { fontSize: '12px' } }, 'Private')),
     note('pocket'),
     h('div.row', { style: { marginTop: '8px' } },
@@ -121,6 +127,7 @@ function pocketCard(me) {
     !ui.pocketEdit ? h('div.row', { style: { marginTop: '10px', gap: '8px' } },
       h('button.chipb', { onclick: () => { ui.pocketEdit = 'pin'; changed('ui'); } }, pin ? 'Change goal' : 'Pin a goal'),
       h('button.chipb', { onclick: () => { ui.pocketEdit = 'real'; changed('ui'); } }, 'Log a real bet')) : null,
+    h('button.link', { style: { marginTop: '10px', display: 'block' }, onclick: () => { S.ui.tab = 'kept'; changed('ui'); } }, 'See what it grows to in Kept it →'),
     real.length ? h('div.dim', { style: { fontSize: '12px', marginTop: '8px' } },
       `Real bets logged: ${real.length}, ${money(real.reduce((s, p) => s + p.dollars, 0))}, about ${Math.round(real.reduce((s, p) => s + p.dollars, 0) / wage)} hours of work at ${money(wage)}/h.`) : null);
 }
@@ -196,8 +203,8 @@ export function walletView() {
     h('div.tiles',
       tile('Earned', T(w.earned), `${hours(w.earned)} of pay`),
       tile('Savings interest', signedT(w.saveInt), '5% a week'),
-      tile('Debt interest', w.debtInt ? `−${Math.round(w.debtInt).toLocaleString('en-US')} T` : '0 T', '3% a day below zero'),
-      tile('House take', T(houseNow(me.stats, S.bets)), 'Bets and Plinko', 'house')),
+      tile('Debt interest', w.debtInt ? `−${Math.round(w.debtInt).toLocaleString('en-US')} T` : '0 T', '3% a day below zero', null, w.debtInt ? 'neg' : 'plain'),
+      tile('House take', T(houseNow(me.stats, S.bets)), 'Bets and Plinko', 'house', 'plain')),
     note('house'),
     h('div', { style: { height: '10px' } }),
     weekBox(me),

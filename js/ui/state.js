@@ -6,7 +6,8 @@ export const S = {
   games: new Map(), bets: [], ledger: [], duels: [], priv: [], free5: null,
   friend: null, friendLedger: [], friendBets: [],
   prevSeen: null, hidden: 0,
-  ui: { tab: 'today', sport: 'all', slip: [], betsTab: 'open', open: {}, tips: {}, sheet: null, away: null, playStart: Date.now(), lastCheck: Date.now(), chartRange: 'week' },
+  ui: { tab: 'today', sport: 'all', slip: [], betsTab: 'open', open: {}, tips: {}, sheet: null, away: null, playStart: Date.now(), lastCheck: Date.now(), chartRange: 'week', intro: false },
+  peer: null,
 };
 
 let store = null;
@@ -40,8 +41,8 @@ export function liveWallet(me = S.me, now = Date.now()) {
 
 /** Toasts. */
 const toasts = [];
-export function toast(text, action, ms = 3200) {
-  const t = { id: Math.random(), text, action };
+export function toast(text, action, ms = 3200, kind = '') {
+  const t = { id: Math.random(), text, action, kind };
   toasts.push(t);
   changed('toast');
   setTimeout(() => { const i = toasts.indexOf(t); if (i >= 0) { toasts.splice(i, 1); changed('toast'); } }, ms);

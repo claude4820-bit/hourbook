@@ -7,12 +7,16 @@ import { slipView, slipBar } from './ui/slip.js';
 import { betsView } from './ui/bets.js';
 import { playView } from './ui/play.js';
 import { walletView } from './ui/wallet.js';
+import { keptView } from './ui/kept.js';
+import { introView, maybeIntro } from './ui/intro.js';
+import { orbs, confetti, flash } from './ui/fx.js';
+import { peerPayload } from './ui/days.js';
 import { payRate, steady } from './core/wallet.js';
 import { startOfLocalDay, nextLocalMidnight, localDateKey, HOUR } from './core/time.js';
 import { T, T1, hours } from './ui/format.js';
 
 const ET = 'America/New_York';
-const TABS = [['today', 'Today'], ['play', 'Play'], ['bets', 'My Bets'], ['wallet', 'Wallet']];
+const TABS = [['today', 'Today'], ['play', 'Play'], ['bets', 'My Bets'], ['wallet', 'Wallet'], ['kept', 'Kept it']];
 const WELCOME_KEY = 'hourbook-welcome-v1';
 const root = document.getElementById('app');
 
@@ -22,7 +26,10 @@ let shell = null;
 
 async function boot() {
   let store;
-  if (config?.firebase?.apiKey) {
+  // ?demo opens the local demo (made-up games, nothing saved online), even on the real site.
+  const demo = /[?&]demo\b/.test(globalThis.location?.search || '');
+  document.body.prepend(orbs());
+  if (config?.firebase?.apiKey && !demo) {
     const { createFirebaseStore } = await import('./data/firebase.js');
     store = createFirebaseStore(config.firebase);
   } else {
@@ -115,6 +122,33 @@ function welcomeView() {
     h('button.btn', { onclick: close }, 'Let\'s go'));
 }
 
+// ---------- a win while the app is open ----------
+
+const lastStatus = new Map();
+function cheerWins() {
+  const first = !lastStatus.size;
+  for (const b of S.bets) {
+    const was = lastStatus.get(b.id);
+    lastStatus.set(b.id, b.status);
+    if (first || was !== 'open' || b.status !== 'won') continue;
+    confetti();
+    toast(`Winner. ${b.title || 'Your bet'} paid ${T(b.payout)}.`, null, 4200, 'win');
+  }
+}
+
+// ---------- the other player's day graph ----------
+
+let sharedAt = 0;
+function sharePeer() {
+  const put = db()?.sharePeer;
+  if (!put || !S.me?.wallet || !S.ledger.length) return;
+  const now = Date.now();
+  if (now - sharedAt < 2 * 60e3) return;
+  sharedAt = now;
+  const retry = (e) => { console.warn(e); sharedAt = now - 60e3; };
+  try { Promise.resolve(put(peerPayload(S.me, S.ledger, now))).catch(retry); } catch (e) { retry(e); }
+}
+
 // ---------- gentle half-hour check-in ----------
 
 const CHECK_EVERY = 30 * 60e3;
@@ -168,6 +202,8 @@ function checkIn(now) {
 
 // ---------- ticks ----------
 
+let shownB = null;
+
 function tick() {
   if (S.auth !== 'in' || !S.me?.wallet) return;
   const now = Date.now();
@@ -176,9 +212,12 @@ function tick() {
   if (bal && !rolling) {
     bal.textContent = T1(w.b);
     bal.parentElement.classList.toggle('neg', w.b < 0);
+    // A bet, a drop or a payout moves the balance by more than pay does in a second.
+    if (shownB != null && Math.abs(w.b - shownB) > 1.5) flash(bal.parentElement, w.b > shownB ? 'up' : 'down');
   }
+  shownB = w.b;
   const rate = document.getElementById('hb-rate');
-  if (rate) rate.textContent = `+${payRate(now, tz())} T/h`;
+  if (rate) rate.textContent = `+${payRate(now, tz())} T/HR`;
   const hero = document.getElementById('hero-bal');
   if (hero) hero.textContent = T1(w.b);
   checkIn(now);
@@ -195,7 +234,7 @@ function slowTick() {
 
 function gate() {
   const a = S.auth;
-  const brand = h('h1', 'HOUR', h('span', { style: { color: 'var(--acc)' } }, 'BOOK'));
+  const brand = h('div', { style: { display: 'flex', flexDirection: 'column', gap: '14px' } }, h('span.mark', icon('mark')), h('h1', 'HOUR', h('span', 'BOOK')));
   if (a === 'loading' || a === 'checking') return h('div.gate', brand, h('p', 'Loading…'));
   if (a === 'denied') {
     return h('div.gate', brand,
@@ -227,19 +266,23 @@ function header() {
   const w = liveWallet();
   const now = Date.now();
   return h('header.top',
-    h('div.brand', 'HOUR', h('b', 'BOOK'), S.demo ? h('span.dim', { style: { letterSpacing: 0, fontWeight: 500, marginLeft: '8px', fontSize: '11px' } }, 'DEMO') : null),
+    h('div.brand',
+      h('span.mark', icon('mark')),
+      h('div', h('div.wordmark', 'HOUR', h('b', 'BOOK')),
+        h('div.rate', h('span.pulse'), h('span', { id: 'hb-rate' }, `+${payRate(now, tz())} T/HR`), S.demo ? h('span.demo', 'DEMO') : null))),
+    h('div.sp'),
+    h('button.replay', { 'aria-label': 'Replay your daily pulse', onclick: () => { S.ui.intro = true; changed('intro'); } }, icon('pulse')),
     h('button.bal', { class: w && w.b < 0 ? 'neg' : '', onclick: () => go('wallet') },
-      h('span.v.num', { id: 'hb-bal' }, w ? T1(w.b) : '…'),
-      h('span.r.num', { id: 'hb-rate' }, `+${payRate(now, tz())} T/h`)));
+      h('span.v.num', { id: 'hb-bal' }, w ? T1(w.b) : '…')));
 }
 
 function nav() {
   const open = S.bets.filter((b) => b.status === 'open').length;
   const duelsWaiting = S.duels.filter((d) => d.status === 'open' && d.by?.uid !== S.uid).length;
   return h('nav.bot', TABS.map(([k, label]) => h(`button${S.ui.tab === k ? '.on' : ''}`, { onclick: () => go(k) },
-    icon(k === 'bets' ? 'bets' : k),
-    k === 'bets' && open ? h('span.badge.num', String(open)) : null,
-    k === 'play' && duelsWaiting ? h('span.badge.num', String(duelsWaiting)) : null,
+    icon(k),
+    k === 'bets' && open ? h('span.badge', String(open)) : null,
+    k === 'play' && duelsWaiting ? h('span.badge', String(duelsWaiting)) : null,
     h('span', label))));
 }
 
@@ -255,6 +298,7 @@ function mainView() {
     case 'play': return playView();
     case 'bets': return betsView();
     case 'wallet': return walletView();
+    case 'kept': return keptView();
     default: return todayView();
   }
 }
@@ -272,7 +316,7 @@ function sheetView(entering = false) {
 }
 
 function toastsView() {
-  return getToasts().map((t) => h('div.toast', h('span', t.text),
+  return getToasts().map((t) => h('div.toast', { class: t.kind || '' }, h('span', t.text),
     t.action ? h('button', { onclick: () => { dropToast(t); t.action.run?.(); } }, t.action.label) : null));
 }
 
@@ -316,18 +360,23 @@ function render(keys) {
   watchDay();
   maybeAway();
   maybeWelcome();
+  if (maybeIntro()) keys.add('intro');
   if (keys.has('duels') || keys.has('auth')) collectDuels();
+  if (keys.has('bets')) cheerWins();
+  if (keys.has('ledger') || keys.has('me')) sharePeer();
 
   if (!shell) {
-    shell = { top: h('div'), main: h('main'), slip: h('div'), nav: h('div'), sheet: h('div'), toasts: h('div.toasts') };
-    mount(root, shell.top, shell.main, shell.slip, shell.nav, shell.sheet, shell.toasts);
+    shell = { top: h('div'), main: h('main'), slip: h('div'), nav: h('div'), sheet: h('div'), toasts: h('div.toasts'), intro: h('div') };
+    mount(root, shell.top, shell.main, shell.slip, shell.nav, shell.sheet, shell.intro, shell.toasts);
     keys = new Set(['all']);
   }
+  if (keys.has('all') || keys.has('intro')) mount(shell.intro, S.ui.intro ? introView() : null);
   const only = (...k) => [...keys].every((x) => k.includes(x));
   const snap = snapshotInputs();
 
   if (only('toast')) { mount(shell.toasts, toastsView()); return; }
-  if (!only('sheet', 'toast', 'tips')) {
+  if (only('intro')) return;
+  if (!only('sheet', 'toast', 'tips', 'intro')) {
     mount(shell.top, header());
     mount(shell.main, mainView());
     mount(shell.nav, nav());
@@ -342,7 +391,7 @@ function render(keys) {
     shell.sheetKind = S.ui.sheet;
   }
   mount(shell.toasts, toastsView());
-  document.body.classList.toggle('locked', !!S.ui.sheet);
+  document.body.classList.toggle('locked', !!S.ui.sheet || !!S.ui.intro);
   restoreInputs(snap);
 }
 

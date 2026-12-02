@@ -1,4 +1,4 @@
-// Balance vs Steady You, drawn on a canvas. Flat lines, no fills or glow.
+// Balance vs Steady You, drawn on a canvas: you in lime with a soft fill, Steady You dashed.
 import { h } from './dom.js';
 import { accrue, newWallet } from '../core/wallet.js';
 import { DAY } from '../core/time.js';
@@ -35,6 +35,16 @@ export function chart(data, { height = 180 } = {}) {
   return c;
 }
 
+/** The axis range: fitted to the lines themselves, with a little room, so a week
+ *  of small moves isn't squashed flat against a zero line far below. */
+export function range(vals) {
+  if (!vals.length) return null;
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  if (hi - lo < 24) { const mid = (lo + hi) / 2; lo = mid - 12; hi = mid + 12; }
+  const pad = (hi - lo) * 0.14;
+  return { lo: lo - pad, hi: hi + pad };
+}
+
 function paint(c, data) {
   const ctx = c.getContext?.('2d');
   if (!ctx) return;
@@ -42,35 +52,47 @@ function paint(c, data) {
   const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
   c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const W = r.width, H = r.height, pad = { l: 4, r: 52, t: 10, b: 18 };
+  const W = r.width, H = r.height, pad = { l: 4, r: 54, t: 12, b: 14 };
   const vals = data.flatMap((d) => [d.you, d.steady]).filter((x) => x != null);
-  if (!vals.length) return;
-  let lo = Math.min(0, ...vals), hi = Math.max(...vals);
-  if (hi - lo < 100) hi = lo + 100;
+  const rg = range(vals);
+  if (!rg) return;
+  const { lo, hi } = rg;
   const x = (i) => pad.l + ((W - pad.l - pad.r) * i) / (data.length - 1);
   const y = (v) => pad.t + (H - pad.t - pad.b) * (1 - (v - lo) / (hi - lo));
-  ctx.font = '11px system-ui, sans-serif';
-  ctx.fillStyle = '#6e7783';
-  ctx.strokeStyle = '#262b33';
+  ctx.font = '600 10.5px ui-monospace, "Roboto Mono", monospace';
   ctx.lineWidth = 1;
-  for (const v of [lo, (lo + hi) / 2, hi]) {
+  for (const v of [lo + (hi - lo) * 0.1, (lo + hi) / 2, hi - (hi - lo) * 0.1]) {
     const yy = Math.round(y(v)) + 0.5;
+    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
     ctx.beginPath(); ctx.moveTo(pad.l, yy); ctx.lineTo(W - pad.r, yy); ctx.stroke();
+    ctx.fillStyle = '#627085';
     ctx.fillText(Math.round(v).toLocaleString('en-US'), W - pad.r + 6, yy + 4);
   }
-  if (lo < 0) {
-    ctx.strokeStyle = '#4a2a2e';
+  if (lo < 0 && hi > 0) {
+    ctx.strokeStyle = 'rgba(255,59,92,0.45)'; ctx.setLineDash([3, 4]);
     const y0 = Math.round(y(0)) + 0.5;
-    ctx.beginPath(); ctx.moveTo(pad.l, y0); ctx.lineTo(W - pad.r, y0); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(pad.l, y0); ctx.lineTo(W - pad.r, y0); ctx.stroke(); ctx.setLineDash([]);
   }
-  const line = (key, color, dash) => {
-    ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.setLineDash(dash); ctx.beginPath();
-    let started = false;
-    data.forEach((d, i) => { if (d[key] == null) return; if (!started) { ctx.moveTo(x(i), y(d[key])); started = true; } else ctx.lineTo(x(i), y(d[key])); });
-    ctx.stroke(); ctx.setLineDash([]);
+  const path = (key) => {
+    ctx.beginPath();
+    let first = null, last = null;
+    data.forEach((d, i) => { if (d[key] == null) return; if (!first) { ctx.moveTo(x(i), y(d[key])); first = i; } else ctx.lineTo(x(i), y(d[key])); last = i; });
+    return { first, last };
   };
-  line('steady', '#8d96a3', [5, 4]);
-  line('you', '#3ddc84', []);
+  // Steady You: grey, dashed.
+  ctx.strokeStyle = '#8b97ab'; ctx.lineWidth = 1.8; ctx.setLineDash([5, 4]);
+  path('steady'); ctx.stroke(); ctx.setLineDash([]);
+  // You: lime with a soft fill under it and a glowing end.
+  const { first, last } = path('you');
+  if (first == null) return;
+  ctx.strokeStyle = '#b8ff2c'; ctx.lineWidth = 2.4; ctx.lineJoin = 'round'; ctx.stroke();
+  ctx.lineTo(x(last), H - pad.b); ctx.lineTo(x(first), H - pad.b); ctx.closePath();
+  const g = ctx.createLinearGradient(0, pad.t, 0, H);
+  g.addColorStop(0, 'rgba(184,255,44,0.22)'); g.addColorStop(1, 'rgba(184,255,44,0)');
+  ctx.fillStyle = g; ctx.fill();
+  const lv = data[last].you;
+  ctx.shadowColor = '#b8ff2c'; ctx.shadowBlur = 12; ctx.fillStyle = '#b8ff2c';
+  ctx.beginPath(); ctx.arc(x(last), y(lv), 4, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
 }
 
 export const RANGES = { week: 7 * DAY, month: 30 * DAY };

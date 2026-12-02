@@ -1,9 +1,9 @@
 // Play: Plinko and 1v1s with Ram.
-import { h } from './dom.js';
+import { h, icon } from './dom.js';
 import { S, changed, db, liveWallet, toast } from './state.js';
 import { ROWS, MULTS, MAX_BALLS, STAKES, drop } from '../core/plinko.js';
 import { maxStake } from '../core/wallet.js';
-import { T, signedT } from './format.js';
+import { T, signedT, hours } from './format.js';
 import { info, note } from './tips.js';
 
 // ---------- Plinko ----------
@@ -13,11 +13,11 @@ const P = { canvas: null, ctx: null, balls: [], flashes: new Map(), hits: [], st
 function hide(b, v) { S.hidden = (S.hidden || 0) + v - (b.h || 0); b.h = v; changed('me'); }
 
 function slotColor(m) {
-  if (m >= 16) return '#e8c468';
-  if (m >= 6) return '#f5b841';
-  if (m >= 3) return '#3ddc84';
-  if (m > 1) return '#2a7f52';
-  return '#2a2f38';
+  if (m >= 16) return '#ffc845';
+  if (m >= 6) return '#ffb547';
+  if (m >= 3) return '#b8ff2c';
+  if (m > 1) return '#3f5a14';
+  return 'rgba(255,255,255,0.07)';
 }
 
 function geom() {
@@ -53,7 +53,7 @@ function draw(now) {
       const x = cx + (j - (i + 2) / 2) * dx, y = top + i * dy;
       const f = P.flashes.get(`${i}:${j}`);
       const lit = f && now - f < 160;
-      ctx.fillStyle = lit ? '#eceff3' : '#4a525e';
+      ctx.fillStyle = lit ? '#b8ff2c' : '#3a4556';
       ctx.beginPath(); ctx.arc(x, y, lit ? pr * 1.5 : pr, 0, Math.PI * 2); ctx.fill();
     }
   }
@@ -79,8 +79,8 @@ function draw(now) {
         P.flashes.set(`${i}:${k + 1}`, now); // the peg straight under the ball
       }
     }
-    ctx.fillStyle = '#f2f4f7';
-    ctx.beginPath(); ctx.arc(x, y, br, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowColor = '#b8ff2c'; ctx.shadowBlur = 10; ctx.fillStyle = '#f4ffe0';
+    ctx.beginPath(); ctx.arc(x, y, br, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
   }
   next();
 }
@@ -97,7 +97,7 @@ function land(b) {
   b.landed = true;
   setTimeout(() => { b.gone = true; }, 250);
   const el = P.slotEls[b.res.slot];
-  if (el) { el.style.outline = '2px solid #eceff3'; setTimeout(() => { el.style.outline = 'none'; }, 350); }
+  if (el) { el.classList.add('flash'); el.style.outline = '2px solid #f4f7fb'; setTimeout(() => { el.classList.remove('flash'); el.style.outline = 'none'; }, 380); }
   if (navigator.vibrate) navigator.vibrate(b.res.kind === 'big' ? [20, 40, 20] : 10);
   hide(b, b.saved ? 0 : b.stake);
   P.hits.unshift({ m: b.res.mult, kind: b.res.kind, near: b.res.nearMiss });
@@ -127,16 +127,23 @@ function plinkoCard() {
     P.ctx = P.canvas.getContext?.('2d') || null;
     globalThis.addEventListener?.('resize', () => { size(); kick(); });
   }
-  P.slotEls = MULTS.map((m) => h('div.slot.num', { class: m >= 3 ? 'hot' : '', style: { background: slotColor(m), color: m >= 3 ? '#0b0d10' : m > 1 ? '#d9fbe7' : '#8d96a3' } }, `${m}x`));
+  P.slotEls = MULTS.map((m) => h('div.slot', { class: m >= 3 ? 'hot' : '', style: { background: slotColor(m), color: m >= 3 ? '#0a1002' : m > 1 ? '#e6ffb8' : '#8b97ab' } }, `${m}x`));
   const last = P.hits[0];
+  const st = S.me?.stats || {};
+  const net = (st.plinkoReturned || 0) - (st.plinkoStaked || 0);
+  const best = Math.max(0, ...P.hits.map((x) => x.m));
   const node = h('div.card.plinko',
+    h('div.pstats',
+      h('div', h('div.k', 'Drops'), h('div.v.num', String(st.drops || 0))),
+      h('div', h('div.k', 'Net'), h('div.v.num', { class: net >= 0 ? 'pos' : 'neg' }, signedT(net))),
+      h('div', h('div.k', 'Best now'), h('div.v.num.gold', best ? `${best}x` : '–'))),
     P.canvas,
     h('div.slots', P.slotEls),
     h('div.row', { style: { marginTop: '8px' } },
-      h('div.hits.sp', P.hits.map((x) => h('span.hit.num', { style: { background: x.m >= 3 ? slotColor(x.m) : x.kind === 'ldw' || x.kind === 'win' ? '#1d3b2a' : 'var(--s2)', color: x.m >= 3 ? '#0b0d10' : x.kind === 'ldw' || x.kind === 'win' ? 'var(--acc)' : 'var(--tx3)' } }, `${x.m}x`))),
+      h('div.hits.sp', P.hits.map((x) => h('span.hit', { style: { background: x.m >= 3 ? slotColor(x.m) : x.kind === 'ldw' || x.kind === 'win' ? 'rgba(184,255,44,0.12)' : 'var(--s2)', color: x.m >= 3 ? '#0a1002' : x.kind === 'ldw' || x.kind === 'win' ? 'var(--volt)' : 'var(--tx3)' } }, `${x.m}x`))),
       last?.kind === 'ldw' ? info('ldw') : last?.near ? info('sixNext') : null),
     note(last?.kind === 'ldw' ? 'ldw' : 'sixNext'),
-    h('div.chips', { style: { margin: '6px 0 10px' } }, STAKES.map((s) => h(`button.chipb${P.stake === s ? '.on' : ''}`, { onclick: () => { P.stake = s; changed('plinko'); } }, `${s} T`))),
+    h('div.chips', { style: { margin: '6px 0 10px' } }, STAKES.map((s) => h(`button.chipb${P.stake === s ? '.on' : ''}`, { onclick: () => { P.stake = s; changed('plinko'); } }, `${s} T`, h('span.t', hours(s))))),
     h('button.btn', { onclick: dropBall }, `Drop · ${T(P.stake)}`));
   queueMicrotask(() => { size(); draw(performance.now()); });  // draw() keeps a single loop via next()
   return node;
@@ -207,7 +214,7 @@ function duelsCard() {
 }
 
 export function playView() {
-  return h('div', h('div.sec', h('span', 'Plinko'), h('span.num', '12 rows')), plinkoCard(), h('div.sec', h('span', '1v1')), duelsCard());
+  return h('div', h('div.sec', h('span', h('span.ic', icon('play')), 'Plinko'), h('span', '12 rows')), plinkoCard(), h('div.sec', h('span', '1v1')), duelsCard());
 }
 
 export function plinkoBusy() { return P.balls.some((b) => !b.landed); }
