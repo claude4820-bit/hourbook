@@ -40,24 +40,44 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   const $$ = (sel) => [...w.document.querySelectorAll(sel)];
   const byText = (sel, text) => $$(sel).find((el) => el.textContent.includes(text));
   const click = async (el) => { assert.ok(el, 'element to click exists'); el.dispatchEvent(new w.MouseEvent('click', { bubbles: true })); await sleep(80); };
+  const sized = (el, width, height) => { el.getBoundingClientRect = () => ({ left: 0, top: 0, right: width, bottom: height, width, height, x: 0, y: 0 }); return el; };
+  const finger = (el, type, clientX) => el.dispatchEvent(new w.MouseEvent(type, { bubbles: true, clientX }));
+  const touch = (el, type, clientY) => { const ev = new w.Event(type, { bubbles: true, cancelable: true }); ev.touches = type === 'touchend' ? [] : [{ clientY }]; el.dispatchEvent(ev); };
 
   // First visit of the day: the daily pulse opens over everything, then the welcome sheet.
   assert.equal(S.auth, 'in');
   assert.ok($('.intro'), 'daily pulse shown');
   assert.ok($('.intro canvas'), 'pulse graph');
   assert.ok(S.peer, 'the other player is there for the second line');
+  assert.match($('.intro .pace')?.textContent || '', /5-day pace/, 'five-day pace line');
   await click(byText('.intro button', 'Let'));
   await sleep(400);
   assert.equal($('.intro'), null, 'pulse closes');
   assert.match($('.sheet')?.textContent || '', /Welcome to Hourbook/);
   assert.match($('#hb-bal').textContent, /T$/);
-  await click(byText('.sheet button', 'Let'));
-  assert.equal($('.sheet'), null);
+  const sheet = $('.sheet');
+  touch(sheet, 'touchstart', 100);
+  touch(sheet, 'touchmove', 180);
+  touch(sheet, 'touchmove', 420);
+  assert.ok(sheet.classList.contains('dragging'), 'sheet follows the finger');
+  touch(sheet, 'touchend');
+  await sleep(320);
+  assert.equal($('.sheet'), null, 'pulled down, it closes');
 
   // Today: Game of the Day hero and both day graphs.
   assert.ok($('.gotd'), 'game of the day');
   assert.ok($('.gotd .wp'), 'win-probability bar');
   assert.equal($$('.dcard').length, 2, 'your day and your friend\'s day');
+  assert.ok($('.gotd .sheen'), 'shine layer on the Game of the Day');
+  assert.ok($('nav.bot .pill'), 'dock marker');
+  const spark = sized($('.dcard .spark'), 320, 74);
+  finger(spark, 'pointerdown', 300);
+  assert.ok($('.dcard .scrubl.on'), 'touching the day graph shows the reading');
+  assert.match($('.dcard .stip').textContent, /Today .* T$/);
+  assert.ok($('.dcard .dnets > div.hi'), 'that day lights up');
+  finger(spark, 'pointerup', 300);
+  assert.equal($('.dcard .scrubl.on'), null, 'let go and it hides');
+  assert.equal($('.dcard .dnets > div.hi'), null);
 
   // Today: pick a price, open the slip, stake 20, place it.
   assert.ok($$('.game').length > 0, 'games on the board');
@@ -69,6 +89,10 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   const stake = $('#stake');
   stake.value = '20';
   stake.dispatchEvent(new w.Event('input', { bubbles: true }));
+  const segs = $$('.sheet .shift .seg i');
+  assert.equal(segs.length, 8, 'an 8-hour shift');
+  assert.equal(segs[0].style.width, '100%', '20 T is 1 hour 20 minutes: the first hour full');
+  assert.equal(segs[1].style.width, '33%', 'and a third of the second');
   await click(byText('.sheet button.btn', 'Place bet'));
   await sleep(400);
   assert.equal(S.bets.filter((b) => b.status === 'open').length, openBefore + 1, 'bet placed');
@@ -78,6 +102,11 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   // Play: drop a Plinko ball and let it land.
   await click(byText('nav.bot button', 'Play'));
   assert.ok($('canvas.board'), 'plinko board');
+  assert.equal($('button.sndb').textContent, 'Sound off', 'sound starts off');
+  await click($('button.sndb'));
+  assert.equal($('button.sndb').textContent, 'Sound on');
+  await click($('button.sndb'));
+  assert.equal($('button.sndb').textContent, 'Sound off');
   await click(byText('button.btn', 'Drop'));
   await sleep(2600);
   assert.ok(S.ledger.some((e) => e.kind === 'plinko'), 'plinko result saved');
@@ -94,6 +123,14 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   await click(byText('nav.bot button', 'Wallet'));
   assert.ok($('#hero-bal'), 'balance hero');
   assert.ok($('canvas.chart'), 'chart');
+  assert.ok($('#hb-pay .pfill'), 'next T of pay filling up');
+  await sleep(1100);
+  assert.match($('#hb-pay .left').textContent, /^in \d+m \d\ds$/, 'counts down to the next T');
+  const canvas = $('.cbox canvas.chart');
+  canvas.rg = { lo: 0, hi: 1000 }; // jsdom has no canvas to paint, so give it a scale
+  canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 340, height: 180 });
+  finger(sized($('.cbox'), 340, 180), 'pointerdown', 200);
+  assert.match($('.cbox .stip').textContent, /You .* T.*Steady .* T/, 'chart reading shows both lines');
   assert.ok(byText('b', 'Box score'));
   await click(byText('button.chipb', 'Pin a goal'));
   $('#pin-name').value = 'Sneakers';
@@ -110,6 +147,10 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   slider.value = '20';
   slider.dispatchEvent(new w.Event('input', { bubbles: true }));
   assert.match(w.document.querySelector('main').textContent, /In 20 years/);
+  assert.match($('.mile').textContent, /In 20 years, enough for/, 'what it could turn into');
+  await sleep(50);
+  finger(sized($('.kchart'), 320, 150), 'pointerdown', 316);
+  assert.match($('.kchart .stip').textContent, /In 20 yrs·[$][\d,]+/, 'reading the curve at the end');
   assert.match($('.fine').textContent, /10% a year/);
 
   // Replay the pulse from the header.
@@ -121,6 +162,14 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   // Tap an "i" and see its note.
   await click($('button.i'));
   assert.ok($('.tip'), 'tip opens');
+
+  const open = S.bets.find((b) => b.status === 'open');
+  open.status = 'lost';
+  const { changed } = await import('../js/ui/state.js');
+  changed('bets');
+  await sleep(120);
+  assert.match($('.toast.calm')?.textContent || '', /didn't land this time/, 'a loss is a quiet note');
+  assert.equal($('.toast.win'), null);
 
   assert.deepEqual(errors.map(String), []);
 });

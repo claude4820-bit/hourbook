@@ -6,11 +6,12 @@ import { todayView } from './ui/today.js';
 import { slipView, slipBar } from './ui/slip.js';
 import { betsView } from './ui/bets.js';
 import { playView } from './ui/play.js';
-import { walletView } from './ui/wallet.js';
+import { walletView, payTick } from './ui/wallet.js';
 import { keptView } from './ui/kept.js';
 import { introView, maybeIntro } from './ui/intro.js';
 import { orbs, confetti, flash } from './ui/fx.js';
 import { peerPayload } from './ui/days.js';
+import { syncNav, sheetDrag } from './ui/motion.js';
 import { payRate, steady } from './core/wallet.js';
 import { startOfLocalDay, nextLocalMidnight, localDateKey, HOUR } from './core/time.js';
 import { T, T1, hours } from './ui/format.js';
@@ -122,7 +123,7 @@ function welcomeView() {
     h('button.btn', { onclick: close }, 'Let\'s go'));
 }
 
-// ---------- a win while the app is open ----------
+// ---------- a bet settling while the app is open ----------
 
 const lastStatus = new Map();
 function cheerWins() {
@@ -130,9 +131,17 @@ function cheerWins() {
   for (const b of S.bets) {
     const was = lastStatus.get(b.id);
     lastStatus.set(b.id, b.status);
-    if (first || was !== 'open' || b.status !== 'won') continue;
-    confetti();
-    toast(`Winner. ${b.title || 'Your bet'} paid ${T(b.payout)}.`, null, 4200, 'win');
+    if (first || was !== 'open' || b.status === 'open') continue;
+    const title = b.title || 'Your bet';
+    if (b.status === 'won') {
+      confetti();
+      toast(`Winner. ${title} paid ${T(b.payout)}.`, null, 4200, 'win');
+    } else if (b.status === 'lost') {
+      // Quiet and plain: no sound, no shake, no red.
+      toast(`${title} didn't land this time.`, null, 3600, 'calm');
+    } else {
+      toast(`${title}: your ${T(b.payout)} came back.`, null, 3600, 'calm');
+    }
   }
 }
 
@@ -220,6 +229,7 @@ function tick() {
   if (rate) rate.textContent = `+${payRate(now, tz())} T/HR`;
   const hero = document.getElementById('hero-bal');
   if (hero) hero.textContent = T1(w.b);
+  payTick(S.me, w, now);
   checkIn(now);
 }
 
@@ -380,6 +390,7 @@ function render(keys) {
     mount(shell.top, header());
     mount(shell.main, mainView());
     mount(shell.nav, nav());
+    syncNav(shell.nav, shell.main);
   } else if (keys.has('tips')) {
     mount(shell.main, mainView());
   }
@@ -388,6 +399,7 @@ function render(keys) {
   if (keys.has('all') || keys.has('sheet') || keys.has('slip') || keys.has('tips') || S.ui.sheet !== shell.sheetKind) {
     const entering = !!S.ui.sheet && S.ui.sheet !== shell.sheetKind;
     mount(shell.sheet, sheetView(entering));
+    sheetDrag(shell.sheet);
     shell.sheetKind = S.ui.sheet;
   }
   mount(shell.toasts, toastsView());

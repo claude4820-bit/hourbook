@@ -38,6 +38,30 @@ function points(sum, max = 140) {
 
 const fmtNet = (x) => (x == null ? '–' : signedT(x));
 
+/** The five days added up, or null with nothing to add. */
+function total(sum) {
+  const nets = (sum?.cols || []).map((c) => c.net).filter((x) => x != null);
+  return nets.length ? nets.reduce((a, b) => a + b, 0) : null;
+}
+
+/** One calm line under the race once it finishes (Gemini's idea): who's ahead over the five days. */
+function pace(mine, them, peerName) {
+  const a = total(mine), b = total(them);
+  let text, color;
+  if (a != null && b != null) {
+    const d = Math.round(a - b);
+    if (d > 5) { text = `5-day pace: you're ahead of ${peerName} by ${T(d)}`; color = 'var(--volt)'; }
+    else if (d < -5) { text = `5-day pace: ${peerName} is ahead by ${T(-d)}`; color = 'var(--cyan)'; }
+    else { text = `5-day pace: dead even with ${peerName}`; color = 'var(--tx2)'; }
+  } else if (a != null) {
+    text = `Your 5 days: ${signedT(a)}`; color = a >= 0 ? 'var(--volt)' : 'var(--tx2)';
+  } else return null;
+  const pill = h('div.pace', h('i', { style: { background: color, boxShadow: `0 0 8px ${color}` } }), h('span', text));
+  if (reduced()) pill.classList.add('show');
+  else setTimeout(() => pill.classList.add('show'), 1650);
+  return pill;
+}
+
 export function introView() {
   const now = Date.now();
   const z = tz();
@@ -67,7 +91,8 @@ export function introView() {
       h('div.race', canvas,
         mine ? h('div.days', { style: { gridTemplateColumns: `repeat(${mine.cols.length}, 1fr)` } }, mine.cols.map((c) => h('span', c.label))) : null,
         h('div.legend', h('span', h('i', { style: { background: 'var(--volt)' } }), 'You'),
-          them ? h('span', h('i', { style: { background: 'var(--cyan)' } }), peerName) : h('span.dim', `${peerName} shows up once they open the app`))),
+          them ? h('span', h('i', { style: { background: 'var(--cyan)' } }), peerName) : h('span.dim', `${peerName} shows up once they open the app`)),
+        pace(mine, them, peerName)),
       h('div.tiles',
         h('div.tile', h('div.k', 'Today'), h('div.v', { class: (mine?.today ?? 0) < 0 ? 'neg' : '' }, fmtNet(mine?.today))),
         h('div.tile', h('div.k', 'Pay today'), h('div.v', `+${T(paid)}`)),

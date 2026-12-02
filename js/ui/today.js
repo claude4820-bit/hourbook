@@ -12,6 +12,7 @@ import { info, note } from './tips.js';
 import { logo } from './logos.js';
 import { daysSection, firstTime } from './days.js';
 import { hexA, reduced } from './fx.js';
+import { comet, countdown, sheen, scoreUp } from './motion.js';
 
 const SPORTS = [['all', 'All'], ['nfl', 'NFL'], ['nba', 'NBA'], ['ufc', 'UFC'], ['boxing', 'Boxing']];
 // Fighters have no team colors, so they get the ring's corners: red and blue.
@@ -37,6 +38,7 @@ export function toggle(o) {
     if (j >= 0) slip.splice(j, 1);
     if (slip.length >= 6) { toast('Six picks is the most in one parlay.'); return; }
     slip.push(o);
+    comet();
     // The tapped price pops and its matchup flashes on the next draw.
     S.ui.tapped = { key: o.key, gameId: o.gameId, at: Date.now() };
   }
@@ -168,16 +170,19 @@ function heroCard(g, now) {
     odds = h('div.why', g.status === 'pre' ? 'Starting now · score soon' : `${abbrOf(g, sa)} ${sc[sa] ?? 0} · ${abbrOf(g, sb)} ${sc[sb] ?? 0}`);
   }
   const split = `linear-gradient(118deg, ${hexA(ca, 0.5)} 0%, ${hexA(ca, 0.16)} 42%, rgba(11,15,23,.9) 49.5%, rgba(11,15,23,.9) 50.5%, ${hexA(cb, 0.16)} 58%, ${hexA(cb, 0.5)} 100%)`;
-  return h('div.gotd', { class: justTapped(g.id, 'gameId') && !reduced() ? 'clash' : '' },
+  const when = whenChip(g, now);
+  if (!live) when.append(countdown(g.start));
+  return sheen(h('div.gotd', { class: justTapped(g.id, 'gameId') && !reduced() ? 'clash' : '' },
     h('div.split', { style: { background: split } }),
     h('div.glowa', { style: { background: `radial-gradient(closest-side, ${hexA(ca, 0.45)}, transparent)` } }),
     h('div.glowb', { style: { background: `radial-gradient(closest-side, ${hexA(cb, 0.45)}, transparent)` } }),
     h('div.slash'),
-    h('div.gtop', h('span.tagv', '★ Game of the day'), whenChip(g, now)),
+    h('div.sheen'),
+    h('div.gtop', h('span.tagv', '★ Game of the day'), when),
     h('div.stage', side(sa), h('div.vs', team ? 'AT' : 'VS'), side(sb)),
     h('div.why', `${whyLine(g)} · ${LEAGUE[g.sport] || ''}${g.event && !team ? ` · ${g.event}` : ''}`),
     probBar(g),
-    odds);
+    odds));
 }
 
 function teamCell(g, s, score, lead) {
@@ -269,9 +274,10 @@ function liveStrip(live, now) {
     const r = g.fight?.result;
     const val = (s) => (team ? (pre ? '–' : sc[s] ?? 0) : r ? (r.winner === s ? 'W' : '') : '');
     const lead = (s) => team && !pre && (sc[s] ?? 0) > (sc[s === sa ? sb : sa] ?? 0);
+    const up = pre ? {} : scoreUp(g);
     return h('div.lcard',
       h('div.lt', pre ? h('span', 'Starting now') : h('span.livebadge', 'LIVE'), h('span', pre ? 'score soon' : (g.clock && g.clock !== 'Live' ? g.clock : LEAGUE[g.sport]))),
-      [sa, sb].map((s) => h('div.lrow', logo(teamOf(g, s), g.sport, 22), h('span', nameOf(g, s)), h('span.sc', { class: lead(s) ? 'lead' : '' }, val(s)))));
+      [sa, sb].map((s) => h('div.lrow', logo(teamOf(g, s), g.sport, 22), h('span', nameOf(g, s)), h('span.sc', { class: `${lead(s) ? 'lead' : ''}${up[s] ? ' up' : ''}` }, val(s)))));
   };
   return h('div',
     h('div.sec', h('span', 'Live now'), h('span', `${live.length} on`)),

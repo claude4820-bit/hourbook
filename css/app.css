@@ -401,3 +401,111 @@ body.locked { overflow: hidden; }
   .orbs, .confetti { display: none; }
 }
 @media (min-width: 700px) { main { padding-top: 16px; } }
+
+/* ---------- Gemini's additions, adapted ---------- */
+/* Dock: the lime marker slides to the open tab, and the page slides in from that side. */
+nav.bot.fx button.on::before { display: none; }
+nav.bot.fx button { z-index: 1; transition: color .18s ease, transform .14s ease; }
+nav.bot.fx button:active { transform: scale(.92); }
+nav.bot .pill { position: absolute; top: 0; left: 0; bottom: 0; pointer-events: none; z-index: 0; }
+nav.bot .pill.go { transition: transform .28s cubic-bezier(.22, 1.15, .36, 1); }
+nav.bot .pill::before { content: ""; position: absolute; top: 0; left: 28%; right: 28%; height: 3px; border-radius: 0 0 3px 3px; background: var(--volt); box-shadow: 0 0 12px var(--volt); }
+nav.bot .pill::after { content: ""; position: absolute; inset: 7px 6px; border-radius: 14px; background: radial-gradient(circle at 50% 0%, rgba(184, 255, 44, .14), rgba(184, 255, 44, .03) 70%); }
+main.from-r { animation: from-r .22s cubic-bezier(.2, .9, .25, 1); }
+main.from-l { animation: from-l .22s cubic-bezier(.2, .9, .25, 1); }
+@keyframes from-r { from { opacity: .45; transform: translateX(14px); } }
+@keyframes from-l { from { opacity: .45; transform: translateX(-14px); } }
+
+/* Sheets: pull down to close. */
+.sheet { transition: transform .24s cubic-bezier(.2, .9, .2, 1); }
+.sheet.dragging { transition: none; }
+.sheet.closing { transition: transform .18s ease-in; }
+.scrim { transition: opacity .2s ease; }
+.scrim.dragging { transition: none; }
+.sheet .grab { transition: width .16s ease, background .16s ease; }
+.sheet.dragging .grab { width: 56px; background: rgba(184, 255, 44, .65); }
+
+/* A tapped price: a ring, then a spark into the slip. */
+.ring { position: fixed; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; border: 2px solid var(--volt); pointer-events: none; z-index: 67; animation: ring .4s cubic-bezier(.2, .8, .3, 1) forwards; }
+@keyframes ring { from { transform: scale(.6); opacity: .9; } to { transform: scale(2.4); opacity: 0; } }
+.comet { position: fixed; left: 0; top: 0; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--volt); pointer-events: none; z-index: 68; box-shadow: 0 0 12px var(--volt), 0 0 22px rgba(184, 255, 44, .55); will-change: transform, opacity; }
+
+/* Game of the Day: countdown and a glass shine under the thumb. */
+.gotd .sheen { position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity .24s ease;
+  background: radial-gradient(220px circle at var(--hx, 50%) var(--hy, 50%), rgba(255, 255, 255, .13), transparent 72%); }
+.gotd.press .sheen { opacity: 1; }
+.cd { color: var(--volt); margin-left: 6px; padding-left: 6px; border-left: 1px solid rgba(255, 255, 255, .18); font-weight: 700; }
+
+/* Live scores pop when they go up. */
+.lrow .sc.up { animation: sc-up .65s cubic-bezier(.25, 1.5, .4, 1); }
+@keyframes sc-up { 35% { color: var(--volt); transform: scale(1.22); text-shadow: 0 0 14px rgba(184, 255, 44, .65); } }
+
+/* Touch a graph to read it. */
+.scrub { touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.cbox, .kchart { position: relative; }
+.scrubl { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .14s ease; z-index: 4; }
+.scrubl.on { opacity: 1; }
+.scrubl .sl { position: absolute; top: 0; bottom: 0; left: 0; width: 1.5px; background: linear-gradient(180deg, rgba(255, 255, 255, .45), rgba(255, 255, 255, .08)); }
+.scrubl .sd { position: absolute; left: 0; top: 0; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; border: 2px solid #07090d; }
+.stip { position: absolute; left: 0; white-space: nowrap; padding: 4px 8px; border-radius: 9px; font: 700 10.5px/1.2 var(--mono);
+  background: rgba(12, 17, 25, .94); border: 1px solid rgba(255, 255, 255, .16); box-shadow: 0 6px 18px rgba(0, 0, 0, .5); color: var(--tx); }
+.stip .m { color: var(--tx2); font-weight: 600; }
+.stip .s { color: var(--tx3); margin: 0 5px; }
+.stip b { font-weight: 800; }
+.dnets > div { transition: background .12s ease; }
+.dnets > div.hi { background: rgba(184, 255, 44, .12); }
+.dcard.peer .dnets > div.hi { background: rgba(0, 229, 255, .12); }
+
+/* Plinko: sound switch and what a drop paid. */
+.sndb { padding: 4px 9px; border-radius: 99px; background: rgba(255, 255, 255, .06); border: 1px solid var(--line);
+  font: 700 10.5px/1 var(--mono); color: var(--tx2); text-transform: uppercase; letter-spacing: .05em; }
+.sndb.on { background: rgba(184, 255, 44, .14); border-color: rgba(184, 255, 44, .42); color: var(--volt); }
+.ppop { position: fixed; pointer-events: none; z-index: 66; white-space: nowrap; padding: 4px 8px; border-radius: 9px; font: 800 11.5px/1 var(--mono);
+  transform: translate(-50%, 0); animation: ppop .95s cubic-bezier(.2, .85, .3, 1) forwards; }
+.ppop.big { background: rgba(255, 200, 69, .95); color: #0a1002; box-shadow: 0 0 18px rgba(255, 200, 69, .6); }
+.ppop.win { background: rgba(184, 255, 44, .92); color: #0a1002; box-shadow: 0 0 14px rgba(184, 255, 44, .45); }
+.ppop.calm { background: rgba(24, 31, 45, .94); color: var(--tx2); border: 1px solid var(--line); }
+@keyframes ppop { 0% { opacity: 0; transform: translate(-50%, 6px) scale(.85); } 18% { opacity: 1; transform: translate(-50%, -8px) scale(1.04); } 100% { opacity: 0; transform: translate(-50%, -36px) scale(.98); } }
+.pspark { position: fixed; width: 5px; height: 5px; border-radius: 50%; pointer-events: none; z-index: 66; animation: pspark .75s cubic-bezier(.15, .7, .3, 1) forwards; }
+@keyframes pspark { to { transform: translate(var(--px), var(--py)) scale(.2); opacity: 0; } }
+
+/* Wallet: the next T of pay filling up. */
+.pay { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.prow { display: flex; justify-content: space-between; align-items: center; font: 600 11px/1 var(--mono); color: var(--tx2); margin-bottom: 6px; }
+.prow b { color: var(--volt); font-weight: 800; }
+.ptrack { height: 6px; border-radius: 99px; background: rgba(255, 255, 255, .07); overflow: hidden; }
+.pfill { display: block; height: 100%; width: 100%; transform-origin: left center; background: linear-gradient(90deg, rgba(184, 255, 44, .55), var(--volt));
+  box-shadow: 0 0 10px rgba(184, 255, 44, .35); transition: transform 1s linear; }
+.pfill.snap { transition: none; }
+.pay.tick .ptrack { animation: ptick .65s ease; }
+@keyframes ptick { 40% { box-shadow: 0 0 14px rgba(184, 255, 44, .5); } }
+
+/* A settled bet that didn't win: plain and quiet. */
+.toast.calm { color: var(--tx2); }
+
+/* Pulse: the five-day pace line under the race. */
+.pace { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 8px auto 0; padding: 6px 11px; border-radius: 99px; width: fit-content; max-width: 100%;
+  background: rgba(19, 25, 36, .82); border: 1px solid rgba(255, 255, 255, .12); font: 700 11.5px/1.2 var(--mono); color: var(--tx2);
+  opacity: 0; transform: translateY(6px); transition: opacity .4s ease, transform .4s cubic-bezier(.2, .9, .25, 1); }
+.pace.show { opacity: 1; transform: none; }
+.pace i { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+
+/* Kept it: what the money could turn into. */
+.mile { margin-top: 10px; padding: 10px 11px; border-radius: 13px; background: rgba(255, 200, 69, .06); border: 1px solid rgba(255, 200, 69, .2); }
+.mile .mtop { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; color: var(--tx2); }
+.mile .mtop b { color: var(--gold); font-weight: 700; }
+.mile .mbar { height: 5px; border-radius: 99px; background: rgba(255, 255, 255, .08); overflow: hidden; margin-top: 7px; }
+.mile .mbar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--gold), var(--volt)); transition: width .3s cubic-bezier(.2, .9, .25, 1); }
+
+/* Slip: the stake as hours of a shift. */
+.shift { margin: 8px 0 2px; }
+.shift .segs { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
+.shift .seg { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .07); overflow: hidden; }
+.shift .seg i { display: block; height: 100%; width: 0; background: var(--volt); box-shadow: 0 0 8px rgba(184, 255, 44, .35); transition: width .18s ease, background .18s ease; }
+.shift.credit .seg i { background: var(--amber); box-shadow: 0 0 8px rgba(255, 181, 71, .35); }
+.shift .scap { display: flex; justify-content: space-between; font: 600 10.5px/1.2 var(--mono); color: var(--tx3); margin-top: 5px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ring, .comet, .gotd .sheen, .ppop, .pspark { display: none !important; }
+  .pace { opacity: 1; transform: none; }
+}

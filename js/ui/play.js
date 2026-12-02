@@ -5,6 +5,7 @@ import { ROWS, MULTS, MAX_BALLS, STAKES, drop } from '../core/plinko.js';
 import { maxStake } from '../core/wallet.js';
 import { T, signedT, hours } from './format.js';
 import { info, note } from './tips.js';
+import { soundPill, pegHit, paintRings, trail, landed } from './plinkofx.js';
 
 // ---------- Plinko ----------
 const P = { canvas: null, ctx: null, balls: [], flashes: new Map(), hits: [], stake: 10, raf: 0, w: 0, hgt: 0, slotEls: [] };
@@ -57,6 +58,7 @@ function draw(now) {
       ctx.beginPath(); ctx.arc(x, y, lit ? pr * 1.5 : pr, 0, Math.PI * 2); ctx.fill();
     }
   }
+  paintRings(ctx, dx, now);
   const br = Math.max(4, dx * 0.2);
   P.balls = P.balls.filter((b) => !b.gone);
   for (const b of P.balls) {
@@ -77,8 +79,10 @@ function draw(now) {
       if (f > 0.45 && !b.hit[i]) {
         b.hit[i] = 1;
         P.flashes.set(`${i}:${k + 1}`, now); // the peg straight under the ball
+        pegHit(i, k + 1, cx + (k + 1 - (i + 2) / 2) * dx, top + i * dy, now);
       }
     }
+    trail(ctx, b, x, y, br);
     ctx.shadowColor = '#b8ff2c'; ctx.shadowBlur = 10; ctx.fillStyle = '#f4ffe0';
     ctx.beginPath(); ctx.arc(x, y, br, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
   }
@@ -102,6 +106,7 @@ function land(b) {
   hide(b, b.saved ? 0 : b.stake);
   P.hits.unshift({ m: b.res.mult, kind: b.res.kind, near: b.res.nearMiss });
   P.hits = P.hits.slice(0, 12);
+  landed(b, el);
   changed('plinko');
 }
 
@@ -156,7 +161,7 @@ function otherName(d) {
   if (!d) return S.friend?.name || 'Ram';
   const me = S.uid;
   if (d.by?.uid !== me) return d.by?.name || 'Ram';
-  return d.to?.name || (S.role === 'host' ? (S.friend?.name || 'him') : 'Ram');
+  return d.to?.name || (S.role === 'host' ? (S.friend?.name || 'your friend') : 'Ram');
 }
 
 function duelRow(d) {
@@ -214,7 +219,7 @@ function duelsCard() {
 }
 
 export function playView() {
-  return h('div', h('div.sec', h('span', h('span.ic', icon('play')), 'Plinko'), h('span', '12 rows')), plinkoCard(), h('div.sec', h('span', '1v1')), duelsCard());
+  return h('div', h('div.sec', h('span', h('span.ic', icon('play')), 'Plinko'), soundPill()), plinkoCard(), h('div.sec', h('span', '1v1')), duelsCard());
 }
 
 export function plinkoBusy() { return P.balls.some((b) => !b.landed); }

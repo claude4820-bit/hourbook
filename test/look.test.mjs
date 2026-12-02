@@ -108,3 +108,39 @@ test('the friend-graph share is something Firestore will store', async () => {
   assert.equal(src.pts.at(-1).b, p.pts.at(-1).b);
   S.peer = null;
 });
+
+test('Kept it milestones: what the money covers and what comes next', async () => {
+  const { milestoneOf } = await import('../js/ui/kept.js');
+  const small = milestoneOf(30);
+  assert.equal(small.got, null);
+  assert.equal(small.next, 'a good dinner out');
+  near(small.pct, 0.6);
+  const mid = milestoneOf(300);
+  assert.equal(mid.got, 'a new pair of sneakers');
+  assert.equal(mid.next, 'good headphones');
+  assert.equal(mid.at, 400);
+  near(mid.pct, 0.6);
+  const top = milestoneOf(60000);
+  assert.equal(top.got, 'real breathing room');
+  assert.equal(top.next, null);
+  assert.equal(top.pct, 1);
+});
+
+test('touch reading picks the nearest point', async () => {
+  const { nearest } = await import('../js/ui/scrub.js');
+  const pts = [{ x: 0 }, { x: 10 }, { x: 25 }, { x: 40 }];
+  assert.equal(nearest(pts, 17).x, 10);
+  assert.equal(nearest(pts, 18).x, 25);
+  assert.equal(nearest(pts, 99).x, 40);
+  assert.equal(nearest([], 5), null);
+});
+
+test("Gemini's additions are looks only: no money, bets or saving in them", async () => {
+  const { readFile } = await import('node:fs/promises');
+  for (const f of ['motion.js', 'scrub.js', 'plinkofx.js']) {
+    const src = await readFile(new URL(`../js/ui/${f}`, import.meta.url), 'utf8');
+    const from = [...src.matchAll(/from '([^']+)'/g)].map((m) => m[1]);
+    for (const m of from) assert.ok(['./dom.js', './fx.js', './format.js'].includes(m), `${f} imports ${m}`);
+    assert.doesNotMatch(src, /fetch\(|import\(|db\(\)|firebase|innerHTML/, `${f} stays on the page`);
+  }
+});
