@@ -1,7 +1,0 @@
-Fonts in this folder
-
-barlow-condensed-600/700/800.woff2: Barlow Condensed, Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
-ibm-plex-sans.woff2: IBM Plex Sans, Copyright 2017 IBM Corp. (https://github.com/IBM/plex)
-
-Both are licensed under the SIL Open Font License, Version 1.1.
-The full license text is at https://openfontlicense.org

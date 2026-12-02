@@ -137,40 +137,10 @@ test('touch reading picks the nearest point', async () => {
 
 test("Gemini's additions are looks only: no money, bets or saving in them", async () => {
   const { readFile } = await import('node:fs/promises');
-  for (const f of ['motion.js', 'scrub.js', 'plinkofx.js', 'sound.js', 'ink.js']) {
+  for (const f of ['motion.js', 'scrub.js', 'plinkofx.js']) {
     const src = await readFile(new URL(`../js/ui/${f}`, import.meta.url), 'utf8');
     const from = [...src.matchAll(/from '([^']+)'/g)].map((m) => m[1]);
-    for (const m of from) assert.ok(['./dom.js', './fx.js', './format.js', './sound.js'].includes(m), `${f} imports ${m}`);
+    for (const m of from) assert.ok(['./dom.js', './fx.js', './format.js'].includes(m), `${f} imports ${m}`);
     assert.doesNotMatch(src, /fetch\(|import\(|db\(\)|firebase|innerHTML/, `${f} stays on the page`);
   }
-});
-
-test('the close-finish heartbeat: only live, close and late, and faster as time runs out', async () => {
-  const { closeLate } = await import('../js/ui/bets.js');
-  const nba = (clock, home, away, status = 'in') => ({ sport: 'nba', status, clock, score: { home, away } });
-  assert.equal(closeLate(nba('4:10 - 4th', 101, 99, 'post')), null, 'not once it is over');
-  assert.equal(closeLate(nba('8:00 - 4th', 101, 99)), null, 'too early in the 4th');
-  assert.equal(closeLate(nba('3:00 - 3rd', 101, 99)), null, 'not the 3rd quarter');
-  assert.equal(closeLate(nba('2:00 - 4th', 110, 99)), null, 'not a blowout');
-  const slow = closeLate(nba('4:30 - 4th', 101, 99));
-  const fast = closeLate(nba('0:40 - 4th', 101, 100));
-  assert.ok(slow && fast && fast < slow, `beats quicken late (${slow}s to ${fast}s)`);
-  assert.ok(fast >= 0.7 && slow <= 1.6);
-  assert.ok(closeLate(nba('1:00 - OT', 120, 119)), 'overtime counts');
-  const nfl = { sport: 'nfl', status: 'in', clock: '3:12 - 4th', score: { home: 20, away: 14 } };
-  assert.ok(closeLate(nfl), 'one score in the NFL is close');
-  const fight = (clock, rounds = 3) => ({ sport: 'ufc', status: 'in', clock, fight: { rounds } });
-  assert.equal(closeLate(fight('R2, 2:10')), null, 'not before the last round');
-  assert.ok(closeLate(fight('R3, 2:10')), 'the last round counts');
-  assert.ok(closeLate(fight('Round 5', 5)), 'a five-rounder in round 5');
-});
-
-test('ticket serials and whole-number T', async () => {
-  const { serial, tNum, T, signedT } = await import('../js/ui/format.js');
-  assert.equal(serial(Date.UTC(2026, 11, 2, 17), 3, 'America/New_York'), 'HB-1202-03');
-  assert.equal(tNum(1234.6), '1,235');
-  assert.equal(tNum(-40.2), '−40');
-  assert.equal(T(7.5), '8 T');
-  assert.equal(signedT(-12), '−12 T');
-  assert.equal(signedT(0), '+0 T');
 });

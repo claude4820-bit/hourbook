@@ -4,7 +4,7 @@ import { h } from './dom.js';
 import { S, tz, liveWallet } from './state.js';
 import { accrue, newWallet } from '../core/wallet.js';
 import { startOfLocalDay, localParts, HOUR, DAY } from '../core/time.js';
-import { n0, T, clock } from './format.js';
+import { n0, T1, clock } from './format.js';
 import { scrub, nearest, muted, sep, val } from './scrub.js';
 
 const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -97,7 +97,7 @@ export function spark(sum, { animate = false, height = 74, color = '#b8ff2c', on
     if (!drawn?.marks.length) return null;
     const k = drawn.W / (width || drawn.W);
     const p = nearest(drawn.marks, px * k);
-    return { x: p.x / k, dots: [{ y: p.y, color }], col: p.col, tip: [muted(`${p.label} ${clock(p.t, tz())}`), sep(), val(T(p.b), color)] };
+    return { x: p.x / k, dots: [{ y: p.y, color }], col: p.col, tip: [muted(`${p.label} ${clock(p.t, tz())}`), sep(), val(T1(p.b), color)] };
   }, { onCol, tipTop: -30 });
   return box;
 }

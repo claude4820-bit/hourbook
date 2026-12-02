@@ -7,10 +7,7 @@ import { checkSlip } from '../core/settle.js';
 import { maxStake, T_MINUTES } from '../core/wallet.js';
 import { dartFor } from '../core/dart.js';
 import { localDateKey } from '../core/time.js';
-import { T, signedT, hours, money, clock, stubDate, serial } from './format.js';
-import { roll } from './fx.js';
-import { stamp } from './ink.js';
-import { sfx, buzz, HAPTIC } from './sound.js';
+import { T, n0, hours, money } from './format.js';
 import { info, note } from './tips.js';
 import { todaysGames } from './today.js';
 import { logo, pickTeam } from './logos.js';
@@ -53,13 +50,12 @@ export function slipView() {
   const max = w ? maxStake(w) : 0;
   const title = slip.length === 1 ? 'Single' : `${slip.length}-leg parlay`;
 
-  const pays = h('span.v.num');
-  const net = h('span.v.num');
+  const win = h('span.big.num.pos');
+  const back = h('span.num');
   const work = h('span.dim');
   const shift = workBar();
   const after = h('span.num');
   const err = h('div.err');
-  const stack = h('div.stack');
   // With a goal pinned, show it move as the money is kept.
   const goal = h('div.muted', { style: { fontSize: '13px', marginTop: '6px' } });
   function goalLine() {
@@ -75,31 +71,22 @@ export function slipView() {
 
   function update() {
     const stake = Number(ui.stake) || 0;
-    roll(pays, T(stake * dec));
-    net.textContent = `${signedT(stake * dec - stake)} net`;
+    win.textContent = T(stake * dec - stake);
+    back.textContent = `Returns ${T(stake * dec)}`;
     work.textContent = `That stake is ${hours(stake)} of work.`;
     const bal = w ? w.b - stake : 0;
     after.textContent = T(bal);
     after.className = `num ${bal < 0 ? 'neg' : ''}`;
     shift.set(stake, bal);
-    placeBtn.textContent = ui.placing ? 'Stamping…' : stake > 0 ? `Stamp ticket · ${T(stake)}` : 'Enter a stake';
+    placeBtn.textContent = ui.placing ? 'Placing…' : stake > 0 ? `Place bet · ${T(stake)}` : 'Enter a stake';
     placeBtn.disabled = !!ui.placing || !(stake >= 1 && stake <= max) || slip.length === 0;
-    err.textContent = stake > max ? `Short by ${T(Math.ceil(stake - max))}. Trim the stake or wait for a little more pay.` : '';
-    stack.textContent = w && w.b > 0 && stake >= Math.floor(w.b) && stake <= max ? 'That\'s the whole stack. Sure?' : '';
-    for (const c of chipEls) c.el.classList.toggle('on', Number(ui.stake) === c.v());
+    err.textContent = stake > max ? `The most you can stake right now is ${T(max)}.` : '';
   }
 
   const input = h('input.num', {
-    id: 'stake', type: 'number', inputmode: 'numeric', min: '1', step: '1', value: String(ui.stake), 'aria-label': 'Stake in T',
+    id: 'stake', type: 'number', inputmode: 'decimal', min: '1', value: String(ui.stake),
     oninput: (e) => { ui.stake = e.target.value; update(); },
   });
-  const setStake = (v) => { ui.stake = v; input.value = v; buzz(HAPTIC.tap); update(); };
-  const stack0 = () => Math.floor(w ? Math.max(0, w.b) : 0);
-  const chipEls = [
-    ...CHIPS.map((c) => ({ label: String(c), v: () => c })),
-    { label: 'Half', v: () => Math.max(1, Math.floor(stack0() / 2)) },
-    { label: 'All', v: () => Math.max(1, stack0()) },
-  ].map((c) => ({ ...c, el: h('button.chipb', { onclick: () => setStake(c.v()) }, c.label) }));
 
   async function place() {
     if (ui.placing) return;
@@ -116,11 +103,11 @@ export function slipView() {
       if (!cur) { err.textContent = `${o.label} is no longer open.`; return; }
       fresh.push(cur);
     }
-    const movedLegs = fresh.filter((c, i) => c.key !== slip[i].key || Math.abs(c.dec - slip[i].dec) > 1e-9);
-    if (movedLegs.length) {
+    const moved = fresh.some((c, i) => c.key !== slip[i].key || Math.abs(c.dec - slip[i].dec) > 1e-9);
+    if (moved) {
+      const line = fresh.some((c, i) => c.key !== slip[i].key);
       S.ui.slip = fresh;
-      const m = movedLegs[0];
-      toast(movedLegs.length === 1 ? `Line shifted to ${m.label} ${fmtAmerican(m.dec)}. Still in?` : 'Prices shifted. Still in?');
+      toast(line ? 'The line moved. Check the slip and tap again.' : 'Prices moved. Check the slip and tap again.');
       changed('sheet');
       return;
     }
@@ -130,26 +117,21 @@ export function slipView() {
     const legs = fresh.map(toLeg);
     const dart = dartFor(legs, games, now);
     const here = ui.here?.on && Number(ui.here.dollars) > 0 ? Number(ui.here.dollars) : null;
-    const z = tz();
-    const n = S.bets.filter((b) => localDateKey(b.placedAt || 0, z) === localDateKey(now, z)).length + 1;
-    const finalDec = priceOf(fresh, boosted).dec;
     ui.placing = true;
     update();
     try {
-      await db().placeBet({ legs, stake, dec: finalDec, boosted, dart, title, here });
+      await db().placeBet({ legs, stake, dec: priceOf(fresh, boosted).dec, boosted, dart, title, here });
+      const again = { slip: [...fresh], stake };
       ui.placing = false;
-      S.ui.stamped = {
-        serial: serial(now, n, z), title, stake, pays: stake * finalDec, at: now, here,
-        legs: fresh.map((o) => ({ label: o.label, note: legNote(o), price: fmtAmerican(o.dec) })),
-        again: [...fresh],
-      };
       S.ui.slip = [];
-      S.ui.sheet = 'stamped';
+      S.ui.sheet = null;
       S.ui.boost = false;
       S.ui.here = { on: false, dollars: '' };
-      sfx.stamp();
-      buzz(HAPTIC.stamp);
       changed('sheet');
+      toast(here ? `Bet placed. ${money(here)} stays in your pocket.` : 'Bet placed.', {
+        label: 'Bet again',
+        run: () => { S.ui.slip = again.slip; S.ui.stake = again.stake; S.ui.sheet = 'slip'; changed('sheet'); },
+      });
     } catch (e) {
       ui.placing = false;
       const msg = String(e?.code || e);
@@ -164,75 +146,41 @@ export function slipView() {
     legLogo(o),
     h('div.sp', h('div.t', o.label), h('div.s', legNote(o))),
     h('span.num.pr', fmtAmerican(o.dec)),
-    h('button.x', { 'aria-label': `Remove ${o.label}`, onclick: () => { slip.splice(slip.indexOf(o), 1); if (!slip.length) S.ui.sheet = null; buzz(HAPTIC.tap); changed('sheet'); } }, '×')));
+    h('button.x', { 'aria-label': 'Remove', onclick: () => { slip.splice(slip.indexOf(o), 1); if (!slip.length) S.ui.sheet = null; changed('sheet'); } }, '×')));
 
-  const node = h('div.ticket',
+  const node = h('div',
     h('div.grab'),
-    h('div.tk-top', h('h3', 'Ticket'), h('span.serialt', `Draft · ${stubDate(Date.now(), tz())}`),
-      h('button.clear', { onclick: () => { S.ui.slip = []; S.ui.sheet = null; changed('sheet'); } }, 'Clear')),
-    h('div.tk-kind', title),
+    h('div.row', h('h3', title), h('div.sp'), h('button.dim', { onclick: () => { S.ui.slip = []; S.ui.sheet = null; changed('sheet'); } }, 'Clear')),
     legsEl,
-    slip.length > 1 ? h('div.combo', h('span', boosted ? 'Parlay price, boosted' : 'Parlay price'), h('b', fmtAmerican(dec))) : null,
-    h('div.perf'),
-    h('div.math',
-      h('div.putup', h('b', 'Put up'), h('span.num', w ? `Balance ${T(w.b)}` : '')),
-      h('div.stake', input, h('span.tu', 'T')),
-      h('div.chips', chipEls.map((c) => c.el)),
-      h('div', { style: { marginTop: '10px' } },
-        h('div.kv.paysback', h('span.k', 'Pays back'), pays),
-        h('div.kv.net', h('span.k', 'If it hits'), net),
-        h('div.kv', h('span.k', 'Price'), h('span.num', `${fmtAmerican(dec)} · ${dec.toFixed(2)}x`)),
-        h('div.kv', h('span.k', h('span', 'Fair price'), info('slipHouse')), h('span.num.dim', `${fmtAmerican(fair)} · house keeps ${Math.round((1 - dec / fair) * 100)}%`)),
-        note('slipHouse'),
-        h('div.kv', h('span.k', 'Balance after'), after),
-        h('div.kv', work),
-        shift.el)),
+    h('div.stake', input, h('div', h('div.dim', { style: { fontSize: '12px' } }, 'To win'), win)),
+    h('div.chips', CHIPS.map((c) => h(`button.chipb${Number(ui.stake) === c ? '.on' : ''}`, { onclick: () => { ui.stake = c; input.value = c; update(); } }, String(c))),
+      h('button.chipb', { onclick: () => { ui.stake = Math.max(1, Math.floor(w ? Math.max(0, w.b) : 0)) || 1; input.value = ui.stake; update(); } }, 'All in')),
+    h('div', { style: { marginTop: '10px' } },
+      h('div.kv', h('span.k', 'Price'), h('span.num', `${fmtAmerican(dec)} · ${dec.toFixed(2)}x`)),
+      h('div.kv', h('span.k', h('span', 'Fair price'), info('slipHouse')), h('span.num.dim', `${fmtAmerican(fair)} · house keeps ${Math.round((1 - dec / fair) * 100)}%`)),
+      note('slipHouse'),
+      h('div.kv', h('span.k', ''), back),
+      h('div.kv', h('span.k', 'Balance after'), after),
+      h('div.kv', work),
+      shift.el),
     slip.length >= 3 ? h('div.toggle',
       h('div', h('div', h('b', 'Daily boost'), info('boost')), h('div.dim', { style: { fontSize: '13px' } }, boostReady() ? `+${BOOST * 100}% profit on one parlay a day` : 'Used today. Back tomorrow.')),
-      h(`button.sw${boosted ? '.on' : ''}`, { disabled: !boostReady(), 'aria-label': 'Daily boost', onclick: () => { ui.boost = !ui.boost; changed('sheet'); } })) : null,
+      h(`button.sw${boosted ? '.on' : ''}`, { disabled: !boostReady(), onclick: () => { ui.boost = !ui.boost; changed('sheet'); } })) : null,
     note('boost'),
     h('div.toggle',
       h('div', h('div', h('b', 'Play it here instead'), info('pocket')), h('div.dim', { style: { fontSize: '13px' } }, 'I was about to bet this for real.')),
-      h(`button.sw${ui.here?.on ? '.on' : ''}`, { 'aria-label': 'Play it here instead', onclick: () => { ui.here = { ...(ui.here || {}), on: !ui.here?.on }; changed('sheet'); } })),
+      h(`button.sw${ui.here?.on ? '.on' : ''}`, { onclick: () => { ui.here = { ...(ui.here || {}), on: !ui.here?.on }; changed('sheet'); } })),
     note('pocket'),
     ui.here?.on ? h('input.field.num', {
       id: 'here', type: 'number', inputmode: 'decimal', placeholder: 'How many real dollars?', value: ui.here.dollars || '',
       oninput: (e) => { ui.here.dollars = e.target.value; goalLine(); },
     }) : null,
     ui.here?.on ? goal : null,
-    stack,
     err,
     h('div', { style: { marginTop: '8px' } }, placeBtn));
   update();
   if (ui.slipErr) { err.textContent = ui.slipErr; ui.slipErr = null; }
   return node;
-}
-
-/** The placed ticket, stamped. */
-export function stampedView() {
-  const st = S.ui.stamped;
-  if (!st) return null;
-  const close = (tab) => {
-    S.ui.sheet = null; S.ui.stamped = null;
-    if (tab) { S.ui.tab = tab; if (tab === 'bets') S.ui.betsTab = 'open'; changed('ui'); }
-    changed('sheet');
-  };
-  return h('div.ticket.stamped',
-    h('div.grab'),
-    h('div.tk-top', h('h3', 'Ticket'), h('span.serialt', st.serial)),
-    h('div.tk-kind', st.title),
-    st.legs.map((l) => h('div.leg', h('div.sp', h('div.t', l.label), h('div.s', l.note)), h('span.num.pr', l.price))),
-    h('div.perf'),
-    h('div.math',
-      stamp(`${stubDate(st.at, tz())} · ${clock(st.at, tz())}`),
-      h('div.kv', h('span.k', 'Put up'), h('span.num', T(st.stake))),
-      h('div.kv.paysback', h('span.k', 'Pays back'), h('span.v.num', T(st.pays)))),
-    h('div.done', 'Stamped.'),
-    h('div.lv', `Ticket ${st.serial} is in.`, st.here ? ` ${money(st.here)} stays in your pocket.` : ''),
-    h('div.acts',
-      h('button.btn', { onclick: () => close('today') }, 'Back to Today'),
-      h('button.btn.ghost', { onclick: () => close('bets') }, 'View in My Bets'),
-      h('button.again', { onclick: () => { S.ui.slip = st.again; S.ui.stake = st.stake; S.ui.stamped = null; S.ui.sheet = 'slip'; changed('sheet'); } }, 'Bet it again')));
 }
 
 function legLogo(o) {
@@ -251,7 +199,7 @@ function legNote(o) {
   return `${what} · ${name}`;
 }
 
-/** The bar that floats above the nav when picks are on the ticket. */
+/** The bar that floats above the nav when picks are in the slip. */
 let lastCount = 0;
 export function slipBar() {
   const slip = S.ui.slip;
@@ -259,8 +207,6 @@ export function slipBar() {
   lastCount = slip.length;
   if (!slip.length || S.ui.sheet) return null;
   const dec = slip.length === 1 ? slip[0].dec : parlayDecimal(slip.map((o) => o.fair), false);
-  const stake = Number(S.ui.stake ?? 25) || 0;
-  return h('button.slipbar', { class: grew ? 'bump' : '', 'aria-label': 'Open the ticket', onclick: () => { S.ui.sheet = 'slip'; changed('sheet'); } },
-    h('span.c', String(slip.length)), h('span.w', 'on the ticket'), h('span.sp'),
-    stake > 0 ? h('span.pays.num', `Pays ${T(stake * dec)}`) : h('span.num', fmtAmerican(dec)), h('span.go', 'Open'));
+  return h('button.slipbar', { class: grew ? 'bump' : '', onclick: () => { S.ui.sheet = 'slip'; changed('sheet'); } },
+    h('span.c', String(slip.length)), h('span', slip.length === 1 ? 'Bet slip' : 'Parlay'), h('span.sp'), h('span.num', fmtAmerican(dec)));
 }

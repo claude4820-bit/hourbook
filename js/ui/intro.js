@@ -8,7 +8,7 @@ import { bestGame, todaysGames } from './today.js';
 import { logo } from './logos.js';
 import { steady } from '../core/wallet.js';
 import { startOfLocalDay, localDateKey, localParts } from '../core/time.js';
-import { T, signedT, clock } from './format.js';
+import { T, T1, signedT, clock } from './format.js';
 import { race, countUp, flash, reduced } from './fx.js';
 
 const KEY = 'hourbook-pulse-day';
@@ -37,7 +37,6 @@ function points(sum, max = 140) {
 }
 
 const fmtNet = (x) => (x == null ? '–' : signedT(x));
-const lr = (k, v, cls) => h('div.lr', h('div.lk', k), h('div.lv.num', { class: cls }, v));
 
 /** The five days added up, or null with nothing to add. */
 function total(sum) {
@@ -57,7 +56,7 @@ function pace(mine, them, peerName) {
   } else if (a != null) {
     text = `Your 5 days: ${signedT(a)}`; color = a >= 0 ? 'var(--volt)' : 'var(--tx2)';
   } else return null;
-  const pill = h('div.pace', h('i', { style: { background: color } }), h('span', text));
+  const pill = h('div.pace', h('i', { style: { background: color, boxShadow: `0 0 8px ${color}` } }), h('span', text));
   if (reduced()) pill.classList.add('show');
   else setTimeout(() => pill.classList.add('show'), 1650);
   return pill;
@@ -81,7 +80,7 @@ export function introView() {
   const best = bestGame(todaysGames(now), now);
   const open = S.bets.filter((b) => b.status === 'open').length;
 
-  const count = h('div.count', { class: nowB < 0 ? 'neg' : '' }, T(reduced() ? nowB : fromB));
+  const count = h('div.count', { class: nowB < 0 ? 'neg' : '' }, T1(reduced() ? nowB : fromB));
   const canvas = h('canvas');
   const node = h('div.intro', { role: 'dialog', 'aria-label': 'Your daily pulse' },
     h('div.inner',
@@ -94,18 +93,18 @@ export function introView() {
         h('div.legend', h('span', h('i', { style: { background: 'var(--volt)' } }), 'You'),
           them ? h('span', h('i', { style: { background: 'var(--cyan)' } }), peerName) : h('span.dim', `${peerName} shows up once they open the app`)),
         pace(mine, them, peerName)),
-      h('div.ledger',
-        lr('Today', fmtNet(mine?.today), (mine?.today ?? 0) < 0 ? 'neg' : (mine?.today ?? 0) > 0 ? 'pos' : ''),
-        lr('Pay today', `+${T(paid)}`, ''),
-        lr(`${peerName} today`, them ? fmtNet(them.today) : '–', 'cy'),
-        lr('Open bets', String(open), '')),
+      h('div.tiles',
+        h('div.tile', h('div.k', 'Today'), h('div.v', { class: (mine?.today ?? 0) < 0 ? 'neg' : '' }, fmtNet(mine?.today))),
+        h('div.tile', h('div.k', 'Pay today'), h('div.v', `+${T(paid)}`)),
+        h('div.tile', h('div.k', `${peerName} today`), h('div.v', { style: { color: 'var(--cyan)' } }, them ? fmtNet(them.today) : '–')),
+        h('div.tile', h('div.k', 'Open bets'), h('div.v.plain', String(open)))),
       best ? h('div.tonight',
         logo(best.home ? best.away : { ...best.a, color: '#e0253f' }, best.sport, 30),
-        h('div.sp', h('div.k', 'Game of the day'), h('div', { style: { font: '700 17px/1.2 var(--disp)', marginTop: '3px', letterSpacing: '.02em' } },
+        h('div.sp', h('div.k', '★ Game of the day'), h('div', { style: { fontWeight: 800, marginTop: '3px' } },
           best.home ? `${best.away.abbr} @ ${best.home.abbr}` : `${best.a.name} vs ${best.b.name}`,
           h('span.dim.num', { style: { fontWeight: 500, fontSize: '12px' } }, best.status === 'pre' && best.start > now ? `  ${clock(best.start, z)}` : '  live'))),
         logo(best.home ? best.home : { ...best.b, color: '#1f6fe0' }, best.sport, 30)) : null,
-      h('button.btn', { onclick: close }, 'Let\'s go')));
+      h('button.btn', { onclick: close }, 'Let\'s go →')));
 
   function close() {
     node.classList.add('out');
@@ -117,7 +116,7 @@ export function introView() {
   if (myPts.length) lines.push({ pts: myPts, color: '#b8ff2c' });
   requestAnimationFrame(() => {
     race(canvas, lines, { ms: 1600 });
-    countUp(count, fromB, nowB, { ms: 1600, fmt: T, done: () => flash(count, 'land') });
+    countUp(count, fromB, nowB, { ms: 1600, fmt: T1, done: () => flash(count, 'land') });
   });
   return node;
 }
