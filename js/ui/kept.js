@@ -4,6 +4,7 @@ import { h } from './dom.js';
 import { S, changed } from './state.js';
 import { keptValue, weekly, grow, KEPT_RATE } from '../core/kept.js';
 import { info, note } from './tips.js';
+import { scrub, muted, sep, val } from './scrub.js';
 
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
 const usdc = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -19,6 +20,7 @@ function curve(base, at, years) {
     const n = 60;
     const pts = Array.from({ length: n + 1 }, (_, i) => { const y = (years * i) / n; return [y, at(y)]; });
     const hi = Math.max(base, ...pts.map((p) => p[1])) * 1.08 || 1;
+    box.hi = hi; // kept for reading the curve by touch
     const X = (y) => pad.l + ((W - pad.l - pad.r) * y) / years;
     const Y = (v) => pad.t + (H - pad.t - pad.b) * (1 - v / hi);
     const d = pts.map((p, i) => `${i ? 'L' : 'M'}${X(p[0]).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join('');
@@ -38,7 +40,53 @@ function curve(base, at, years) {
   };
   box.redraw = draw;
   queueMicrotask(draw);
+  // Slide along the curve to read any year (Gemini's idea).
+  scrub(box, (px, W) => {
+    if (!box.hi || !(years > 0)) return null;
+    const pad = { l: 4, r: 54, t: 12, b: 20 }, H = 150;
+    const k = Math.max(0, Math.min(1, (px - pad.l) / Math.max(1, W - pad.l - pad.r)));
+    const y = years * k, v = at(y);
+    const when = y < 0.15 ? 'Now' : `In ${y < 10 ? y.toFixed(1) : Math.round(y)} yrs`;
+    return { x: pad.l + (W - pad.l - pad.r) * k, dots: [{ y: pad.t + (H - pad.t - pad.b) * (1 - v / box.hi), color: '#b8ff2c' }], tip: [muted(when), sep(), val($(v), '#b8ff2c')] };
+  });
   return box;
+}
+
+// What the money could turn into, in plain things (Gemini's idea). A rough sense of size, not advice.
+const TIERS = [
+  [50, 'a good dinner out'],
+  [150, 'a new pair of sneakers'],
+  [400, 'good headphones'],
+  [900, 'a weekend trip'],
+  [2000, 'a laptop upgrade'],
+  [5000, 'a rainy-day cushion'],
+  [15000, 'a used car'],
+  [50000, 'real breathing room'],
+];
+
+/** The biggest thing it covers and the next one up. */
+export function milestoneOf(dollars) {
+  const d = Math.max(0, Number(dollars) || 0);
+  const i = TIERS.findIndex(([cap]) => d < cap); // the next one up, or -1 past the top
+  const got = i < 0 ? TIERS[TIERS.length - 1] : i > 0 ? TIERS[i - 1] : null;
+  const nxt = i < 0 ? null : TIERS[i];
+  const from = got ? got[0] : 0;
+  return { got: got?.[1] || null, next: nxt?.[1] || null, at: nxt?.[0] ?? null, pct: nxt ? (d - from) / (nxt[0] - from) : 1 };
+}
+
+function milestone() {
+  const title = h('span');
+  const next = h('span.dim.small.num');
+  const bar = h('i');
+  const el = h('div.mile', h('div.mtop', title, next), h('div.mbar', bar));
+  function update(dollars, years) {
+    const m = milestoneOf(dollars);
+    el.style.display = dollars >= 10 ? '' : 'none';
+    title.replaceChildren(m.got ? `In ${yrs(years)}, enough for ` : 'On its way to ', h('b', m.got || m.next));
+    bar.style.width = `${Math.max(4, Math.min(100, Math.round(m.pct * 100)))}%`;
+    next.textContent = m.at ? `Next at ${$(m.at)}` : '';
+  }
+  return { el, update };
 }
 
 export function keptView() {
@@ -61,6 +109,7 @@ export function keptView() {
   const planLine = h('div.muted', { style: { fontSize: '14px', marginTop: '6px' } });
   const chartRef = { el: null };
   const proj = h('div.proj');
+  const mile = milestone();
   function update() {
     const y = ui.keptYears;
     horizonLabel.textContent = `In ${yrs(y)}`;
@@ -72,6 +121,7 @@ export function keptView() {
     if (chartRef.el) chartRef.el.replaceWith(fresh);
     chartRef.el = fresh;
     proj.replaceChildren(...[1, 5, 10].map((n) => h('div', h('div.y', yrs(n)), h('div.m', $(at(n))))));
+    mile.update(at(y), y);
   }
   update();
   const slider = h('input.horizon', {
@@ -99,7 +149,8 @@ export function keptView() {
       chartRef.el,
       slider,
       h('div.legend', h('span', h('i', { style: { background: 'var(--volt)' } }), 'Left to grow'), h('span', h('i', { style: { background: 'var(--gold)' } }), has ? 'Just kept' : 'Nothing yet')),
-      proj),
+      proj,
+      mile.el),
     h('div.card',
       h('b', 'What if you put some away each week?'),
       h('div.row', { style: { marginTop: '10px' } }, h('span.muted.sp', 'Dollars a week'), weeklyInput),

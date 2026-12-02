@@ -8,6 +8,7 @@ import { startOfLocalWeek, localParts, DAY } from '../core/time.js';
 import { T, T1, signedT, hours, money, dayLabel, clock } from './format.js';
 import { series, chart, RANGES } from './chart.js';
 import { info, note } from './tips.js';
+import { flash } from './fx.js';
 import { winnerSide } from './today.js';
 
 /** What the house has kept so far, leaving out stakes on bets still in play. */
@@ -31,7 +32,41 @@ function hero(me, w) {
       ? h('span', `Below zero. Your pay clears it first.`, info('debt'))
       : h('span', `Earning ${rate} T an hour right now`, info('hours'))),
     note('debt'), note('hours'),
-    h('div.dim', { style: { fontSize: '12px', marginTop: '6px' } }, `You can go down to −${CREDIT_LIMIT.toLocaleString('en-US')} T.`));
+    h('div.dim', { style: { fontSize: '12px', marginTop: '6px' } }, `You can go down to −${CREDIT_LIMIT.toLocaleString('en-US')} T.`),
+    payBar(me, w, now));
+}
+
+// ---------- the next T of pay, filling up (adapted from Gemini's idea) ----------
+
+function payParts(me, w, now) {
+  const rate = payRate(now, me.tz);
+  const whole = Math.floor(w.earned);
+  const frac = Math.max(0, Math.min(1, w.earned - whole));
+  const s = Math.max(1, Math.ceil((1 - frac) * (3600 / rate)));
+  return { whole, frac, left: `in ${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s` };
+}
+
+function payBar(me, w, now) {
+  const p = payParts(me, w, now);
+  payWhole = p.whole;
+  return h('div.pay', { id: 'hb-pay' },
+    h('div.prow', h('span', 'Next ', h('b', '+1 T')), h('span.left', p.left)),
+    h('div.ptrack', h('i.pfill', { style: { transform: `scaleX(${p.frac.toFixed(3)})` } })));
+}
+
+let payWhole = null;
+/** Called by the app's one-second tick while the Wallet is open. */
+export function payTick(me, w, now = Date.now()) {
+  const el = globalThis.document?.getElementById('hb-pay');
+  if (!el || !me || !w) return;
+  const p = payParts(me, w, now);
+  const fill = el.querySelector('.pfill');
+  // A new T just landed: jump back to empty instead of sliding backwards.
+  fill.classList.toggle('snap', payWhole != null && p.whole !== payWhole);
+  if (p.whole !== payWhole && payWhole != null) flash(el, 'tick');
+  fill.style.transform = `scaleX(${p.frac.toFixed(3)})`;
+  el.querySelector('.left').textContent = p.left;
+  payWhole = p.whole;
 }
 
 function chartCard(me, ledger, label) {
@@ -49,7 +84,7 @@ function chartCard(me, ledger, label) {
         h(`button${range === 'week' ? '.on' : ''}`, { onclick: () => { S.ui.chartRange = 'week'; changed('ui'); } }, 'Week'),
         h(`button${range === 'month' ? '.on' : ''}`, { onclick: () => { S.ui.chartRange = 'month'; changed('ui'); } }, 'Month'))),
     note('steady'),
-    chart(data),
+    chart(data, { tz: me.tz }),
     h('div.legend', h('span', h('i', { style: { background: 'var(--volt)' } }), 'You'), h('span', h('i', { style: { background: '#8b97ab' } }), 'Steady You'),
       h('span.sp'), gap != null ? h('span.num', gap > 0 ? `Steady You +${Math.round(gap).toLocaleString('en-US')}` : `You +${Math.round(-gap).toLocaleString('en-US')}`) : null));
 }

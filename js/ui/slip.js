@@ -4,7 +4,7 @@ import { S, changed, db, liveWallet, toast, tz } from './state.js';
 import { parlayDecimal, fmtAmerican, BOOST } from '../core/odds.js';
 import { marketsFor, toLeg } from '../core/markets.js';
 import { checkSlip } from '../core/settle.js';
-import { maxStake } from '../core/wallet.js';
+import { maxStake, T_MINUTES } from '../core/wallet.js';
 import { dartFor } from '../core/dart.js';
 import { localDateKey } from '../core/time.js';
 import { T, n0, hours, money } from './format.js';
@@ -25,6 +25,21 @@ export function boostReady() {
   return S.ui.slip.length >= 3 && S.me?.boostDay !== localDateKey(Date.now(), tz());
 }
 
+/** The stake as hours of an 8-hour shift, one block per hour (Gemini's idea). */
+export function workBar() {
+  const fills = Array.from({ length: 8 }, () => h('i'));
+  const left = h('span'), right = h('span');
+  const el = h('div.shift', h('div.segs', fills.map((f) => h('div.seg', f))), h('div.scap', left, right));
+  function set(stake, balAfter) {
+    const hrs = Math.max(0, ((Number(stake) || 0) * T_MINUTES) / 60);
+    fills.forEach((f, i) => { f.style.width = `${Math.round(Math.max(0, Math.min(1, hrs - i)) * 100)}%`; });
+    el.classList.toggle('credit', balAfter < 0);
+    left.textContent = hrs > 8 ? `${(hrs / 8).toFixed(1)} full workdays` : 'Out of an 8-hour shift';
+    right.textContent = balAfter < 0 ? 'On credit' : 'From your balance';
+  }
+  return { el, set };
+}
+
 export function slipView() {
   const slip = S.ui.slip;
   const ui = S.ui;
@@ -38,9 +53,10 @@ export function slipView() {
   const win = h('span.big.num.pos');
   const back = h('span.num');
   const work = h('span.dim');
+  const shift = workBar();
   const after = h('span.num');
   const err = h('div.err');
-  // With a goal pinned, show it move as he keeps the money.
+  // With a goal pinned, show it move as the money is kept.
   const goal = h('div.muted', { style: { fontSize: '13px', marginTop: '6px' } });
   function goalLine() {
     const pin = S.me?.settings?.pin;
@@ -61,6 +77,7 @@ export function slipView() {
     const bal = w ? w.b - stake : 0;
     after.textContent = T(bal);
     after.className = `num ${bal < 0 ? 'neg' : ''}`;
+    shift.set(stake, bal);
     placeBtn.textContent = ui.placing ? 'Placing…' : stake > 0 ? `Place bet · ${T(stake)}` : 'Enter a stake';
     placeBtn.disabled = !!ui.placing || !(stake >= 1 && stake <= max) || slip.length === 0;
     err.textContent = stake > max ? `The most you can stake right now is ${T(max)}.` : '';
@@ -144,7 +161,8 @@ export function slipView() {
       note('slipHouse'),
       h('div.kv', h('span.k', ''), back),
       h('div.kv', h('span.k', 'Balance after'), after),
-      h('div.kv', work)),
+      h('div.kv', work),
+      shift.el),
     slip.length >= 3 ? h('div.toggle',
       h('div', h('div', h('b', 'Daily boost'), info('boost')), h('div.dim', { style: { fontSize: '13px' } }, boostReady() ? `+${BOOST * 100}% profit on one parlay a day` : 'Used today. Back tomorrow.')),
       h(`button.sw${boosted ? '.on' : ''}`, { disabled: !boostReady(), onclick: () => { ui.boost = !ui.boost; changed('sheet'); } })) : null,

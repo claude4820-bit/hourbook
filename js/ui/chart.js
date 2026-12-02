@@ -2,6 +2,8 @@
 import { h } from './dom.js';
 import { accrue, newWallet } from '../core/wallet.js';
 import { DAY } from '../core/time.js';
+import { T1, clock, dayLabel } from './format.js';
+import { scrub, muted, sep, val } from './scrub.js';
 
 /** Sample the real balance from ledger points (each holds the balance right after it).
  *  Both lines are carried forward point to point, so a long history stays cheap. */
@@ -29,10 +31,31 @@ export function series(ledger, createdAt, from, to, tz, n = 80) {
   return out;
 }
 
-export function chart(data, { height = 180 } = {}) {
+export const PAD = { l: 4, r: 54, t: 12, b: 14 };
+
+/** The canvas in a box, with touch-to-read on top: slide along it to see both lines at any moment. */
+export function chart(data, { height = 180, tz } = {}) {
   const c = h('canvas.chart', { style: { height: `${height}px` } });
+  const box = h('div.cbox', c);
   queueMicrotask(() => paint(c, data));
-  return c;
+  scrub(box, (px, W) => {
+    const rg = c.rg;
+    if (!rg || data.length < 2) return null;
+    const plot = Math.max(1, W - PAD.l - PAD.r);
+    const i = Math.max(0, Math.min(data.length - 1, Math.round(((px - PAD.l) / plot) * (data.length - 1))));
+    const d = data[i];
+    if (d.you == null && d.steady == null) return null;
+    const H = c.getBoundingClientRect().height || height;
+    const y = (v) => PAD.t + (H - PAD.t - PAD.b) * (1 - (v - rg.lo) / (rg.hi - rg.lo));
+    const dots = [];
+    if (d.steady != null) dots.push({ y: y(d.steady), color: '#8b97ab' });
+    if (d.you != null) dots.push({ y: y(d.you), color: '#b8ff2c' });
+    const tip = [muted(`${dayLabel(d.t, tz)} ${clock(d.t, tz)}`)];
+    if (d.you != null) tip.push(sep(), muted('You '), val(T1(d.you), '#b8ff2c'));
+    if (d.steady != null) tip.push(sep(), muted('Steady '), val(T1(d.steady)));
+    return { x: PAD.l + (plot * i) / (data.length - 1), dots, tip };
+  });
+  return box;
 }
 
 /** The axis range: fitted to the lines themselves, with a little room, so a week
@@ -52,10 +75,11 @@ function paint(c, data) {
   const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
   c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const W = r.width, H = r.height, pad = { l: 4, r: 54, t: 12, b: 14 };
+  const W = r.width, H = r.height, pad = PAD;
   const vals = data.flatMap((d) => [d.you, d.steady]).filter((x) => x != null);
   const rg = range(vals);
   if (!rg) return;
+  c.rg = rg; // kept for reading the chart by touch
   const { lo, hi } = rg;
   const x = (i) => pad.l + ((W - pad.l - pad.r) * i) / (data.length - 1);
   const y = (v) => pad.t + (H - pad.t - pad.b) * (1 - (v - lo) / (hi - lo));

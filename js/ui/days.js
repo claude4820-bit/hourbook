@@ -4,7 +4,8 @@ import { h } from './dom.js';
 import { S, tz, liveWallet } from './state.js';
 import { accrue, newWallet } from '../core/wallet.js';
 import { startOfLocalDay, localParts, HOUR, DAY } from '../core/time.js';
-import { n0 } from './format.js';
+import { n0, T1, clock } from './format.js';
+import { scrub, nearest, muted, sep, val } from './scrub.js';
 
 const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export const DAYS = 5;
@@ -53,8 +54,9 @@ export function summary(src, now = Date.now(), days = DAYS, nowB = null) {
 
 let gid = 0;
 /** The graph as SVG, drawn at its real width once it's on the page. */
-export function spark(sum, { animate = false, height = 74, color = '#b8ff2c' } = {}) {
+export function spark(sum, { animate = false, height = 74, color = '#b8ff2c', onCol } = {}) {
   const box = h('div.spark', { style: { height: `${height}px` } });
+  let drawn = null; // where each point landed, for reading the graph by touch
   const draw = () => {
     const W = Math.round(box.clientWidth) || 320, H = height;
     const n = sum.cols.length, cw = W / n;
@@ -66,9 +68,15 @@ export function spark(sum, { animate = false, height = 74, color = '#b8ff2c' } =
     if (hi - lo < 40) { const m = (hi + lo) / 2; lo = m - 20; hi = m + 20; }
     const y = (b) => (4 + (H - 10) * (1 - (b - lo) / (hi - lo))).toFixed(1);
     const pts = [];
+    const marks = [];
     sum.cols.forEach((c, i) => {
-      for (const p of c.line) pts.push([(i * cw + (cw * (p.t - c.start)) / c.len).toFixed(1), y(p.b)]);
+      for (const p of c.line) {
+        const px = i * cw + (cw * (p.t - c.start)) / c.len;
+        pts.push([px.toFixed(1), y(p.b)]);
+        marks.push({ x: px, y: Number(y(p.b)), t: p.t, b: p.b, col: i, label: c.label });
+      }
     });
+    drawn = { W, marks };
     const d = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0]} ${p[1]}`).join('');
     const last = pts[pts.length - 1];
     const col = color;
@@ -84,6 +92,13 @@ export function spark(sum, { animate = false, height = 74, color = '#b8ff2c' } =
       + `<circle cx="${last[0]}" cy="${last[1]}" r="3.6" fill="none" stroke="${col}" class="ping"/></svg>`;
   };
   queueMicrotask(draw);
+  // Slide a finger along the graph to read the balance at any moment.
+  scrub(box, (px, width) => {
+    if (!drawn?.marks.length) return null;
+    const k = drawn.W / (width || drawn.W);
+    const p = nearest(drawn.marks, px * k);
+    return { x: p.x / k, dots: [{ y: p.y, color }], col: p.col, tip: [muted(`${p.label} ${clock(p.t, tz())}`), sep(), val(T1(p.b), color)] };
+  }, { onCol, tipTop: -30 });
   return box;
 }
 
@@ -104,13 +119,21 @@ export function dayCard({ title, initial, sum, animate, empty, peer = false }) {
       h('div.dtop', h('span.av', initial || '?'), h('div.sp', h('b', title), h('div.dim.small', empty))));
   }
   const t = sum.today ?? 0;
+  const days = nets(sum);
+  let lit = -1;
+  const onCol = (i) => {
+    if (i === lit) return;
+    days.children[lit]?.classList.remove('hi');
+    days.children[i]?.classList.add('hi');
+    lit = i;
+  };
   return h('div.card.dcard', { class: cls },
     h('div.dtop',
       h('span.av', initial || '?'),
       h('div.sp', h('b', title), h('div.dim.small.num', `Now ${n0(sum.now)} T`)),
       h('div.dtoday', h('span.num', { class: t >= 0.5 ? 'pos' : t <= -0.5 ? 'neg' : 'muted' }, `${fmtNet(t)} T`), h('span.dim.small', 'today'))),
-    spark(sum, { animate, color: peer ? '#00e5ff' : '#b8ff2c' }),
-    nets(sum));
+    spark(sum, { animate, color: peer ? '#00e5ff' : '#b8ff2c', onCol }),
+    days);
 }
 
 /** Where the other player's numbers come from: their shared card, or the host's own view. */
