@@ -63,7 +63,7 @@ function walk(dir) {
 function fail(msg) { const e = new Error(msg); e.code = 'CONFIG'; return e; }
 
 export function build(env = process.env) {
-  const cfg = parseConfig(env.FIREBASE_CONFIG);
+  const cfg = parseConfig(env.FIREBASE_CONFIG || env.FIREBASE);
   rmSync(OUT, { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });
   for (const f of FILES) if (existsSync(join(ROOT, f))) cpSync(join(ROOT, f), join(OUT, f));

@@ -31,3 +31,22 @@ test('chart lines carried forward match a fresh computation', async () => {
     assert.ok(Math.abs(p.you - you) < 1e-6);
   }
 });
+
+test('the board keeps tonight\'s after-midnight fights until 4 AM', async () => {
+  const { S } = await import('../js/ui/state.js');
+  const { todaysGames } = await import('../js/ui/today.js');
+  const { zonedToUtc, HOUR } = await import('../js/core/time.js');
+  const z = 'America/New_York';
+  S.me = { ...(S.me || {}), tz: z };
+  const at = (d, h, m = 0) => zonedToUtc(2026, 12, d, h, m, z);
+  S.games = new Map([
+    ['early', { id: 'early', start: at(5, 19), status: 'pre' }],
+    ['main', { id: 'main', start: at(6, 0, 30), status: 'pre' }],
+    ['next', { id: 'next', start: at(6, 13), status: 'pre' }],
+  ]);
+  const ids = (t) => todaysGames(t).map((g) => g.id).sort();
+  assert.deepEqual(ids(at(5, 18)), ['early', 'main']);
+  assert.deepEqual(ids(at(6, 0, 10)), ['early', 'main']);
+  assert.deepEqual(ids(at(6, 4, 1)), ['next']);
+  assert.ok(HOUR === 3600e3);
+});

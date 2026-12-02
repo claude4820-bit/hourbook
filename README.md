@@ -26,7 +26,7 @@ Only the two emails in the `PLAYERS` secret can sign in. The first one is the ho
 3. Project settings > Your apps > Web app: copy the `firebaseConfig` block. Service accounts: generate a private key.
 4. Get a free key at the-odds-api.com.
 5. Repo settings > Secrets and variables > Actions:
-   - `FIREBASE_CONFIG`: the `firebaseConfig` block (JSON or the pasted JavaScript both work).
+   - `FIREBASE_CONFIG`: the `firebaseConfig` block (JSON or the pasted JavaScript both work). A secret named `FIREBASE` works too.
    - `FIREBASE_SERVICE_ACCOUNT`: the whole private key file.
    - `ODDS_API_KEY`: the odds key.
    - `PLAYERS`: `hostEmail,playerEmail`.

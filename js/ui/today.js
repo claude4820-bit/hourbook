@@ -1,8 +1,9 @@
-// Today: only today's games (phone's local day). Betting closes at each start.
+// Today: only today's games. The board's day runs to 4 AM, so a fight card or a
+// late game that starts after midnight still counts as tonight. Betting closes at each start.
 import { h } from './dom.js';
 import { S, changed, tz, db, toast } from './state.js';
 import { marketsFor } from '../core/markets.js';
-import { startOfLocalDay, nextLocalMidnight, localDateKey } from '../core/time.js';
+import { startOfLocalDay, nextLocalMidnight, localDateKey, HOUR } from '../core/time.js';
 import { clock, price, T, hours, n0 } from './format.js';
 import { fmtLine } from '../core/odds.js';
 import { info, note } from './tips.js';
@@ -11,7 +12,8 @@ const SPORTS = [['all', 'All'], ['nfl', 'NFL'], ['nba', 'NBA'], ['ufc', 'UFC'], 
 
 export function todaysGames(now = Date.now()) {
   const z = tz();
-  const a = startOfLocalDay(now, z), b = nextLocalMidnight(now, z);
+  const day = startOfLocalDay(now - 4 * HOUR, z);
+  const a = day + 4 * HOUR, b = nextLocalMidnight(day, z) + 4 * HOUR;
   const all = [...S.games.values()];
   return all.filter((g) => (g.start >= a && g.start < b) || g.status === 'in');
 }

@@ -51,7 +51,7 @@ function watchDay(force = false) {
   if (!force && key === watchedDay) return;
   watchedDay = key;
   // A little before today (late games still going) to a little after (Free 5 runs on New York's day).
-  db().watchGames(startOfLocalDay(now, z) - 18 * HOUR, nextLocalMidnight(now, z) + 12 * HOUR);
+  db().watchGames(startOfLocalDay(now, z) - 22 * HOUR, nextLocalMidnight(now, z) + 12 * HOUR);
   db().watchFree5(localDateKey(now, ET));
 }
 
