@@ -21,8 +21,9 @@ const LEAGUE = { nfl: 'NFL', nba: 'NBA', ufc: 'UFC', boxing: 'Boxing' };
 
 export function todaysGames(now = Date.now()) {
   const z = tz();
+  // Last night's late games stay until 4 AM, and from midnight on the new day's games are on the board too.
   const day = startOfLocalDay(now - 4 * HOUR, z);
-  const a = day + 4 * HOUR, b = nextLocalMidnight(day, z) + 4 * HOUR;
+  const a = day + 4 * HOUR, b = nextLocalMidnight(now, z) + 4 * HOUR;
   const all = [...S.games.values()];
   return all.filter((g) => (g.start >= a && g.start < b) || g.status === 'in');
 }

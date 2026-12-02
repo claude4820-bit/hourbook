@@ -7,14 +7,17 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  actions: write
 concurrency:
   group: feed
   cancel-in-progress: false
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
+      - name: Note the start time
+        run: echo "STARTED=$(date -u +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -41,3 +44,22 @@ jobs:
             git add .github/keepalive
             git commit -m "Keep the game feed running" && git push
           fi
+      # GitHub's timer can start runs late or skip them, most of all on a new repo. If no timed
+      # run has started in the last 45 minutes, this run waits out the rest of its 20 minutes and
+      # starts the next one, so games and scores keep updating. It stops once the timer works.
+      - name: Start the next run if the timer is stuck
+        if: always() && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          last=$(gh api "repos/$REPO/actions/workflows/feed.yml/runs?event=schedule&per_page=1" --jq '.workflow_runs[0].created_at // ""')
+          now=$(date -u +%s)
+          if [ -n "$last" ] && [ $(( now - $(date -u -d "$last" +%s) )) -lt 2700 ]; then
+            echo "The timer is running, so no extra run is needed."
+            exit 0
+          fi
+          wait=$(( STARTED + 1200 - now ))
+          if [ "$wait" -gt 0 ]; then sleep "$wait"; fi
+          gh api -X POST "repos/$REPO/actions/workflows/feed.yml/dispatches" -f ref=main
+          echo "Started the next run."
