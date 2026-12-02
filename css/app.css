@@ -186,6 +186,7 @@ img.logo { object-fit: contain; flex: none; filter: drop-shadow(0 3px 6px rgba(0
 .av { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 13px; flex: none;
   background: rgba(184, 255, 44, .14); color: var(--volt); border: 1px solid rgba(184, 255, 44, .45); }
 .dcard.peer .av { background: rgba(0, 229, 255, .12); color: var(--cyan); border-color: rgba(0, 229, 255, .45); }
+.dcard.peer .dtoday .pos { color: var(--cyan); }
 .dtoday { text-align: right; display: flex; flex-direction: column; align-items: flex-end; }
 .dtoday .num { font-weight: 800; font-size: 17px; }
 .dcard.empty .dtop { margin: 0; }
