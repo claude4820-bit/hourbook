@@ -77,7 +77,7 @@ async function main() {
         const lack = perms.filter((x) => !have.has(x));
         if (!lack.length) ok('The feed job is allowed to publish the security rules and write games.');
         else if (lack.some((x) => x.startsWith('datastore'))) no(`The service account can't write to Firestore (${lack.join(', ')}).`);
-        else no('The service account can\'t publish security rules. Paste firestore.rules into Firestore > Rules by hand after merging.');
+        else no(`The service account can't publish security rules (lacks ${lack.join(', ')}). Paste firestore.rules into Firestore > Rules by hand after merging.`);
       } else meh(`Couldn't check the service account's permissions (${why(iam)}).`);
 
       const rel = await call(`https://firebaserules.googleapis.com/v1/projects/${p}/releases`, token);
@@ -88,7 +88,10 @@ async function main() {
       if (cfg.status === 200) {
         const domains = cfg.body.authorizedDomains || [];
         if (domains.includes(SITE)) ok(`${SITE} is an authorized sign-in domain.`);
-        else no(`${SITE} is not in Authentication > Settings > Authorized domains yet.`);
+        else {
+          const extra = domains.filter((d) => d !== 'localhost' && !d.endsWith('.firebaseapp.com') && !d.endsWith('.web.app'));
+          no(`${SITE} is not in Authentication > Settings > Authorized domains yet (${extra.length ? `added so far: ${extra.join(', ')}` : 'only the defaults are there'}).`);
+        }
       } else meh(`Couldn't read the sign-in settings (${why(cfg)}).`);
       const g = await call(`https://identitytoolkit.googleapis.com/admin/v2/projects/${p}/defaultSupportedIdpConfigs/google.com`, token);
       if (g.status === 200 && g.body.enabled) ok('Google sign-in is turned on.');
