@@ -6,14 +6,15 @@ import { settleBet } from '../core/settle.js';
 import { localDateKey, HOUR } from '../core/time.js';
 import { noVig } from '../core/odds.js';
 
-const KEY = 'hourbook-demo-v1';
+const KEY = 'hourbook-demo-v2';
 const RAM = { uid: 'ram', name: 'Ram' };
 const ME = 'me';
 
+// [abbr, name, color, ESPN logo code]
 const TEAMS = {
-  nba: [['NYK', 'Knicks', '#006bb6'], ['BKN', 'Nets', '#777d84'], ['BOS', 'Celtics', '#007a33'], ['LAL', 'Lakers', '#552583'],
-    ['MIA', 'Heat', '#98002e'], ['GSW', 'Warriors', '#1d428a'], ['PHI', '76ers', '#006bb6'], ['MIL', 'Bucks', '#00471b']],
-  nfl: [['NYG', 'Giants', '#0b2265'], ['DAL', 'Cowboys', '#869397'], ['PHI', 'Eagles', '#004c54'], ['KC', 'Chiefs', '#e31837']],
+  nba: [['NYK', 'Knicks', '#006bb6', 'ny'], ['BKN', 'Nets', '#777d84', 'bkn'], ['BOS', 'Celtics', '#007a33', 'bos'], ['LAL', 'Lakers', '#552583', 'lal'],
+    ['MIA', 'Heat', '#98002e', 'mia'], ['GSW', 'Warriors', '#1d428a', 'gs'], ['PHI', '76ers', '#006bb6', 'phi'], ['MIL', 'Bucks', '#00471b', 'mil']],
+  nfl: [['NYG', 'Giants', '#0b2265', 'nyg'], ['DAL', 'Cowboys', '#869397', 'dal'], ['PHI', 'Eagles', '#004c54', 'phi'], ['KC', 'Chiefs', '#e31837', 'kc']],
 };
 const FIGHTERS = [['Marcus Vale', 'Dario Kesh'], ['Tomas Rook', 'Eli Brandt'], ['Ike Moreno', 'Sam Okafor'], ['Rey Duarte', 'Kofi Mensah']];
 
@@ -27,13 +28,14 @@ function makeGames(now) {
     const am = (q) => (q >= 0.5 ? -Math.round((q / (1 - q)) * 100 * 1.04) : Math.round(((1 - q) / q) * 100 / 1.04));
     return { home: am(p), away: am(1 - p) };
   };
-  const team = ([abbr, short, color]) => ({ abbr, name: short, short, color, alt: null, record: null });
+  const team = ([abbr, short, color, code], sport) => ({ abbr, name: short, short, color, alt: null, record: null,
+    logo: `https://a.espncdn.com/i/teamlogos/${sport}/500/${code}.png` });
   const add = (sport, i, a, h, startMin, len) => {
     const spread = Math.round((r() * 14 - 7) * 2) / 2 || -1.5;
     const total = sport === 'nba' ? 212 + Math.round(r() * 24) + 0.5 : 41 + Math.round(r() * 8) + 0.5;
     games.push({
       id: `demo-${sport}-${i}`, sport, start: now + startMin * 60e3, len: len * 60e3, status: 'pre',
-      home: team(h), away: team(a), name: `${a[0]} @ ${h[0]}`,
+      home: team(h, sport), away: team(a, sport), name: `${a[0]} @ ${h[0]}`,
       odds: { provider: 'demo', ml: ml(spread), spread: { line: spread }, total: { line: total } },
     });
   };
@@ -72,6 +74,36 @@ function finish(g, r) {
   return { ...g, status: 'final', fight: { ...g.fight, result: { winner, method, round } }, clock: 'Final' };
 }
 
+/** A few made-up days before "now", so the day graphs and Kept it have something to show. */
+function history(now, created, tz, seed) {
+  const r = rnd(seed);
+  let w = newWallet(created);
+  const ledger = [{ ts: created, kind: 'start', delta: 360, b: 360 }];
+  const bets = [];
+  const events = [];
+  for (let t = created + 5 * HOUR; t < now - 5 * HOUR; t += (3 + r() * 9) * HOUR) {
+    const stake = [15, 20, 25, 40, 60][Math.floor(r() * 5)];
+    if (r() < 0.35) events.push({ ts: t, kind: 'plinko', delta: Math.round((r() < 0.3 ? 2.2 : r() * 0.9) * stake - stake), drops: 1 });
+    else {
+      const won = r() < 0.47;
+      const dec = 1.6 + r() * 1.1;
+      events.push({ ts: t, kind: 'bet', delta: -stake });
+      events.push({ ts: t + (2 + r() * 2) * HOUR, kind: 'settle', delta: won ? Math.round(stake * dec) : 0, won, stake, dec, placed: t });
+    }
+  }
+  events.sort((a, b) => a.ts - b.ts);
+  for (const e of events.filter((x) => x.ts < now)) {
+    w = applyDelta(w, e.delta, e.ts, tz);
+    ledger.push({ ts: e.ts, kind: e.kind, delta: e.delta, b: w.b, ...(e.drops ? { drops: 1 } : {}) });
+    if (e.kind === 'settle') {
+      const pick = TEAMS.nba[Math.floor(r() * 8)];
+      bets.push({ id: `h${e.ts}`, legs: [{ label: `${pick[1]} ${r() < 0.5 ? 'to win' : '+4.5'}`, dec: e.dec, gameId: 'past' }], stake: e.stake, dec: e.dec, title: 'Single',
+        placedAt: e.placed, settledAt: e.ts, status: e.won ? 'won' : 'lost', payout: e.delta, grades: [e.won ? 'win' : 'loss'] });
+    }
+  }
+  return { wallet: w, ledger, bets: bets.reverse() };
+}
+
 export function createDemoStore() {
   let S, changed;
   const r = rnd(Date.now());
@@ -82,10 +114,16 @@ export function createDemoStore() {
     try { data = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { data = null; }
     const now = Date.now();
     if (!data) {
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const created = now - 6 * 24 * HOUR;
+      const mine = history(now, created, tz, now);
+      const ram = history(now, created - 3 * 24 * HOUR, tz, now + 7);
       data = {
-        me: { uid: ME, name: 'You', role: 'player', tz: Intl.DateTimeFormat().resolvedOptions().timeZone, createdAt: now - 6 * 24 * HOUR,
-          lastSeen: now - 5 * HOUR, wallet: { ...newWallet(now - 6 * 24 * HOUR) }, stats: {}, settings: { wage: 15, sharing: false, pin: null } },
-        bets: [], ledger: [{ ts: now - 6 * 24 * HOUR, kind: 'start', delta: 360, b: 360 }], duels: [], priv: [], free5: {}, games: [], gamesAt: 0,
+        me: { uid: ME, name: 'You', role: 'player', tz, createdAt: created,
+          lastSeen: now - 5 * HOUR, wallet: mine.wallet, stats: {}, settings: { wage: 15, sharing: false, pin: null } },
+        bets: mine.bets, ledger: mine.ledger, duels: [], free5: {}, games: [], gamesAt: 0,
+        priv: [{ id: 'p1', kind: 'here', dollars: 40, at: now - 4 * 24 * HOUR }, { id: 'p2', kind: 'here', dollars: 25, at: now - 26 * HOUR }],
+        peer: { name: 'Ram', tz, createdAt: created - 3 * 24 * HOUR, wallet: ram.wallet, pts: ram.ledger.map((e) => ({ t: e.ts, b: e.b })) },
       };
     }
     if (now - data.gamesAt > 30 * 60e3 || !data.games.some((g) => g.status === 'pre')) {
@@ -148,7 +186,7 @@ export function createDemoStore() {
       load();
       S.prevSeen = data.me.lastSeen;
       data.me.lastSeen = Date.now();
-      Object.assign(S, { auth: 'in', uid: ME, role: 'player', games: new Map(data.games.map((g) => [g.id, g])) });
+      Object.assign(S, { auth: 'in', uid: ME, role: 'player', peer: data.peer || null, games: new Map(data.games.map((g) => [g.id, g])) });
       publish(['auth', 'me', 'bets', 'ledger', 'duels', 'priv', 'games']);
       setInterval(tick, 2000);
       save();
@@ -208,5 +246,6 @@ export function createDemoStore() {
     updateSettings: (patch) => later(() => { Object.assign(data.me.settings, patch); save(); publish(['me']); }),
     touch: async () => { data.me.lastSeen = Date.now(); save(); },
     setBoxingResult: async () => {},
+    sharePeer: async () => {},
   };
 }

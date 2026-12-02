@@ -7,6 +7,7 @@ import { startOfLocalWeek, DAY } from '../core/time.js';
 import { fmtAmerican } from '../core/odds.js';
 import { T, signedT, dayLabel, clock } from './format.js';
 import { info, note } from './tips.js';
+import { logo, pickTeam } from './logos.js';
 
 const WORD = { won: 'Won', lost: 'Lost', push: 'Refunded', void: 'Refunded', open: 'Open' };
 
@@ -14,8 +15,11 @@ const TONE = { up: 'pos', down: 'neg', even: 'muted' };
 
 function legRow(l, grade) {
   const live = !grade || grade === 'pending' ? liveState(l, S.games.get(l.gameId)) : null;
+  const g = S.games.get(l.gameId);
+  const p = pickTeam(g, l);
   return h('div.bl',
     h(`span.dot.${grade || 'pending'}${live ? '.live' : ''}`),
+    p ? logo(p.t, p.sport, 22) : null,
     h('span.sp', l.label, live ? h('span.sweat', { class: TONE[live.tone] }, live.text) : null),
     h('span.num.dim', fmtAmerican(l.dec)));
 }
@@ -54,7 +58,7 @@ function betCard(b) {
   const settled = b.status !== 'open';
   const toWin = b.stake * b.dec - b.stake;
   const graded = (b.grades || []).filter((g) => g !== 'pending').length;
-  return h('div.card.bet',
+  return h('div.card.bet', { class: b.status },
     h('div.h',
       h('div', h('b', b.title || (b.legs.length > 1 ? `${b.legs.length}-leg parlay` : 'Single')),
         b.boosted ? h('span.tag', 'BOOSTED') : null,
@@ -82,9 +86,9 @@ export function betsView() {
   return h('div',
     h('div.card',
       h('div.record',
-        h('div', h('div.dim', { style: { fontSize: '12px' } }, 'You'), h('b.num', `${r.you.w}-${r.you.l}`), h('div.num', { class: r.youNet >= 0 ? 'pos' : 'muted', style: { fontSize: '13px' } }, signedT(r.youNet))),
+        h('div', h('div.dim', { style: { fontSize: '12px' } }, 'You'), h('b.num.pos', `${r.you.w}-${r.you.l}`), h('div.num', { class: r.youNet >= 0 ? 'pos' : 'muted', style: { fontSize: '13px' } }, signedT(r.youNet))),
         h('div.sp'),
-        h('div', { style: { textAlign: 'right' } }, h('div.dim', { style: { fontSize: '12px' } }, h('span', 'Dart'), info('dart')), h('b.num', `${r.dart.w}-${r.dart.l}`), h('div.num.muted', { style: { fontSize: '13px' } }, signedT(r.dartNet)))),
+        h('div', { style: { textAlign: 'right' } }, h('div.dim', { style: { fontSize: '12px' } }, h('span', 'Dart'), info('dart')), h('b.num.cy', `${r.dart.w}-${r.dart.l}`), h('div.num.muted', { style: { fontSize: '13px' } }, signedT(r.dartNet)))),
       note('dart'),
       weekSeries(bets),
       st.kind === 'won' && st.n >= 3 ? h('div', { style: { marginTop: '8px' } }, h('span.tag', { style: { color: 'var(--acc)' } }, `${st.n} IN A ROW`), info('streak')) : null,

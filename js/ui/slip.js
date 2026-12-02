@@ -10,6 +10,7 @@ import { localDateKey } from '../core/time.js';
 import { T, n0, hours, money } from './format.js';
 import { info, note } from './tips.js';
 import { todaysGames } from './today.js';
+import { logo, pickTeam } from './logos.js';
 
 const CHIPS = [10, 25, 50, 100];
 
@@ -125,8 +126,9 @@ export function slipView() {
   }
 
   const legsEl = slip.map((o) => h('div.leg',
+    legLogo(o),
     h('div.sp', h('div.t', o.label), h('div.s', legNote(o))),
-    h('span.num', { style: { fontWeight: 600 } }, fmtAmerican(o.dec)),
+    h('span.num.pr', fmtAmerican(o.dec)),
     h('button.x', { 'aria-label': 'Remove', onclick: () => { slip.splice(slip.indexOf(o), 1); if (!slip.length) S.ui.sheet = null; changed('sheet'); } }, '×')));
 
   const node = h('div',
@@ -163,6 +165,14 @@ export function slipView() {
   return node;
 }
 
+function legLogo(o) {
+  const g = S.games.get(o.gameId);
+  const p = pickTeam(g, o);
+  if (p) return logo(p.t, p.sport, 30);
+  if (g?.home) return h('span', { style: { display: 'flex', marginRight: '-4px' } }, logo(g.away, g.sport, 22), logo(g.home, g.sport, 22));
+  return null;
+}
+
 function legNote(o) {
   const g = S.games.get(o.gameId);
   if (!g) return '';
@@ -172,10 +182,13 @@ function legNote(o) {
 }
 
 /** The bar that floats above the nav when picks are in the slip. */
+let lastCount = 0;
 export function slipBar() {
   const slip = S.ui.slip;
+  const grew = slip.length > lastCount;
+  lastCount = slip.length;
   if (!slip.length || S.ui.sheet) return null;
   const dec = slip.length === 1 ? slip[0].dec : parlayDecimal(slip.map((o) => o.fair), false);
-  return h('button.slipbar', { onclick: () => { S.ui.sheet = 'slip'; changed('sheet'); } },
+  return h('button.slipbar', { class: grew ? 'bump' : '', onclick: () => { S.ui.sheet = 'slip'; changed('sheet'); } },
     h('span.c', String(slip.length)), h('span', slip.length === 1 ? 'Bet slip' : 'Parlay'), h('span.sp'), h('span.num', fmtAmerican(dec)));
 }

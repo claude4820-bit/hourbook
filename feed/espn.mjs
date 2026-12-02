@@ -48,6 +48,12 @@ export function parseOdds(oddsArr) {
   return out.ml || out.spread || out.total ? out : null;
 }
 
+/** ESPN's own logo address for a team, only from its image server. */
+export function teamLogo(t = {}) {
+  const cands = [t.logo, ...(Array.isArray(t.logos) ? t.logos.map((l) => l?.href) : [])];
+  return cands.find((u) => typeof u === 'string' && /^https:\/\/a\.espncdn\.com\/i\/teamlogos\/(nfl|nba)\/500\/(scoreboard\/)?[a-z0-9]{1,6}\.png$/i.test(u)) || null;
+}
+
 function team(c) {
   const t = c?.team || {};
   return {
@@ -57,6 +63,7 @@ function team(c) {
     color: t.color ? `#${t.color}` : null,
     alt: t.alternateColor ? `#${t.alternateColor}` : null,
     record: c?.records?.[0]?.summary || null,
+    logo: teamLogo(t),
   };
 }
 

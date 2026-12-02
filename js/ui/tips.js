@@ -19,6 +19,7 @@ export const TIPS = {
   hours: 'Every T is 4 minutes of work, so 15 T is an hour.',
   bounce: 'How big your next bet is after a loss, compared with after a win. Most people bet bigger after a loss.',
   free5: 'Five picks a day with nothing at stake. Same games, same sweat, no cost.',
+  kept: 'Every time you play a bet here instead of betting real money, those dollars count here. The lime line shows what they\'d be worth left alone at 10% a year.',
 };
 
 /** An "i" that toggles its note open under the given key. */

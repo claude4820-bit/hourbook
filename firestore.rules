@@ -36,6 +36,12 @@ service cloud.firestore {
       allow read, create, update: if allowed();
     }
 
+    // Each player's day card for the other one: name, wallet and a week of balances.
+    match /peers/{uid} {
+      allow read: if allowed();
+      allow write: if isMe(uid);
+    }
+
     match /users/{uid} {
       allow read: if isMe(uid) || isHost();
       allow list: if isHost();

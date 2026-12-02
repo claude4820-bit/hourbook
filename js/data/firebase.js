@@ -74,6 +74,11 @@ export function createFirebaseStore(config) {
     sub(onSnapshot(query(collection(db, 'users', uid, 'private'), orderBy('at', 'desc'), limit(300)), (q) => {
       S.priv = q.docs.map((d) => ({ id: d.id, ...d.data() })); changed('priv');
     }, warn));
+    // The other player's day card: name, wallet and the last week of balances, nothing else.
+    sub(onSnapshot(collection(db, 'peers'), (q) => {
+      const other = q.docs.find((d) => d.id !== uid);
+      S.peer = other ? other.data() : null; changed('peer');
+    }, warn));
     if (role === 'host') {
       sub(onSnapshot(collection(db, 'users'), (q) => {
         const other = q.docs.find((d) => d.id !== uid);
@@ -240,6 +245,7 @@ export function createFirebaseStore(config) {
     addPrivate: (entry) => setDoc(doc(collection(db, 'users', uid, 'private')), { ...entry, at: Date.now() }),
     updateSettings: (patch) => updateDoc(userRef(), Object.fromEntries(Object.entries(patch).map(([k, v]) => [`settings.${k}`, v]))),
     touch: () => updateDoc(userRef(), { lastSeen: Date.now() }),
+    sharePeer: (payload) => (uid ? setDoc(doc(db, 'peers', uid), payload) : Promise.resolve()),
     setBoxingResult: (gameId, result) => updateDoc(doc(db, 'games', gameId), { status: 'final', 'fight.result': result, resultBy: uid, updatedAt: Date.now() }),
   };
 }

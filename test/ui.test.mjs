@@ -41,16 +41,28 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   const byText = (sel, text) => $$(sel).find((el) => el.textContent.includes(text));
   const click = async (el) => { assert.ok(el, 'element to click exists'); el.dispatchEvent(new w.MouseEvent('click', { bubbles: true })); await sleep(80); };
 
-  // First run: welcome sheet and a ticking header balance.
+  // First visit of the day: the daily pulse opens over everything, then the welcome sheet.
   assert.equal(S.auth, 'in');
+  assert.ok($('.intro'), 'daily pulse shown');
+  assert.ok($('.intro canvas'), 'pulse graph');
+  assert.ok(S.peer, 'the other player is there for the second line');
+  await click(byText('.intro button', 'Let'));
+  await sleep(400);
+  assert.equal($('.intro'), null, 'pulse closes');
   assert.match($('.sheet')?.textContent || '', /Welcome to Hourbook/);
   assert.match($('#hb-bal').textContent, /T$/);
   await click(byText('.sheet button', 'Let'));
   assert.equal($('.sheet'), null);
 
+  // Today: Game of the Day hero and both day graphs.
+  assert.ok($('.gotd'), 'game of the day');
+  assert.ok($('.gotd .wp'), 'win-probability bar');
+  assert.equal($$('.dcard').length, 2, 'your day and your friend\'s day');
+
   // Today: pick a price, open the slip, stake 20, place it.
   assert.ok($$('.game').length > 0, 'games on the board');
   const odd = $$('button.odd').find((b) => !b.classList.contains('off') && !b.disabled);
+  const openBefore = S.bets.filter((b) => b.status === 'open').length;
   await click(odd);
   await click($('.slipbar'));
   assert.match($('.sheet').textContent, /Single|parlay/);
@@ -59,7 +71,7 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   stake.dispatchEvent(new w.Event('input', { bubbles: true }));
   await click(byText('.sheet button.btn', 'Place bet'));
   await sleep(400);
-  assert.equal(S.bets.length, 1, 'bet placed');
+  assert.equal(S.bets.filter((b) => b.status === 'open').length, openBefore + 1, 'bet placed');
   assert.ok(S.ledger.some((e) => e.kind === 'bet' && e.delta === -20), 'stake taken');
   assert.ok(S.bets[0].dart, 'Dart made a pick too');
 
@@ -89,6 +101,22 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   await click(byText('button.btn', 'Pin it'));
   await sleep(300);
   assert.deepEqual(S.me.settings.pin, { name: 'Sneakers', dollars: 120 });
+
+  // Kept it: what the kept dollars grow to at 10% a year.
+  await click(byText('nav.bot button', 'Kept it'));
+  assert.ok($('.kept-hero'), 'kept hero');
+  assert.match($('.kept-hero').textContent, /[$]65[.]00/);
+  const slider = $('input.horizon');
+  slider.value = '20';
+  slider.dispatchEvent(new w.Event('input', { bubbles: true }));
+  assert.match(w.document.querySelector('main').textContent, /In 20 years/);
+  assert.match($('.fine').textContent, /10% a year/);
+
+  // Replay the pulse from the header.
+  await click($('button.replay'));
+  assert.ok($('.intro'), 'pulse replays');
+  await click(byText('.intro button', 'Let'));
+  await sleep(400);
 
   // Tap an "i" and see its note.
   await click($('button.i'));
