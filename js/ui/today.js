@@ -13,6 +13,8 @@ import { logo } from './logos.js';
 import { daysSection, firstTime } from './days.js';
 import { hexA, reduced } from './fx.js';
 import { comet, countdown, sheen, scoreUp } from './motion.js';
+import { emptyState, skeleton } from './ink.js';
+import { sfx, buzz, HAPTIC } from './sound.js';
 
 const SPORTS = [['all', 'All'], ['nfl', 'NFL'], ['nba', 'NBA'], ['ufc', 'UFC'], ['boxing', 'Boxing']];
 // Fighters have no team colors, so they get the ring's corners: red and blue.
@@ -42,7 +44,8 @@ export function toggle(o) {
     // The tapped price pops and its matchup flashes on the next draw.
     S.ui.tapped = { key: o.key, gameId: o.gameId, at: Date.now() };
   }
-  if (navigator.vibrate) navigator.vibrate(8);
+  sfx.tap();
+  buzz(HAPTIC.tap);
   changed('slip');
 }
 
@@ -130,8 +133,8 @@ function probBar(g) {
   const ca = sideColor(g, sa) || '#8b97ab', cb = sideColor(g, sb) || '#8b97ab';
   const pa = Math.round(p.a * 100);
   const grow = firstTime(`wp:${g.id}`) && !reduced();
-  const a = h('div.a', { style: { width: grow ? '50%' : `${pa}%`, background: `linear-gradient(90deg, ${hexA(ca, 0.95)}, ${hexA(ca, 0.6)})` } });
-  const b = h('div.b', { style: { width: grow ? '50%' : `${100 - pa}%`, background: `linear-gradient(90deg, ${hexA(cb, 0.6)}, ${hexA(cb, 0.95)})` } });
+  const a = h('div.a', { style: { width: grow ? '50%' : `${pa}%`, background: hexA(ca, 0.8) } });
+  const b = h('div.b', { style: { width: grow ? '50%' : `${100 - pa}%`, background: hexA(cb, 0.8) } });
   const knot = h('div.knot', { style: { left: grow ? '50%' : `${pa}%` } });
   if (grow) requestAnimationFrame(() => requestAnimationFrame(() => { a.style.width = `${pa}%`; b.style.width = `${100 - pa}%`; knot.style.left = `${pa}%`; }));
   return h('div.wp',
@@ -152,11 +155,11 @@ function heroCard(g, now) {
   const side = (s) => h('div.side',
     logo(teamOf(g, s), g.sport, 66),
     h('div.nm', nameOf(g, s)),
-    h('div.rec', live && team ? (sc[s] ?? '–') : (g[s].record || (team ? g[s].abbr : ''))));
+    h('div.rec', { class: live && team ? 'sc num' : '' }, live && team ? (sc[s] ?? '–') : (g[s].record || (team ? g[s].abbr : ''))));
   let odds = null;
   if (!live && team) {
     odds = h('div',
-      h('div.ohead', { style: { gridTemplateColumns: '28px repeat(3, 1fr)' } }, h('span'), h('span', 'Spread'), h('span', 'Total'), h('span', 'Money')),
+      h('div.ohead', { style: { gridTemplateColumns: '28px repeat(3, 1fr)' } }, h('span'), h('span', 'Line'), h('span', 'O/U'), h('span', 'Win')),
       [[sa, 'over'], [sb, 'under']].map(([s, ou]) => h('div.ogrid', { style: { gridTemplateColumns: '28px repeat(3, minmax(0, 1fr))', marginTop: '6px', alignItems: 'center' } },
         logo(teamOf(g, s), g.sport, 24),
         oddBtn(f('spread', s), f('spread', s) ? fmtLine(f('spread', s).line) : null),
@@ -169,16 +172,12 @@ function heroCard(g, now) {
   } else if (team) {
     odds = h('div.why', g.status === 'pre' ? 'Starting now · score soon' : `${abbrOf(g, sa)} ${sc[sa] ?? 0} · ${abbrOf(g, sb)} ${sc[sb] ?? 0}`);
   }
-  const split = `linear-gradient(118deg, ${hexA(ca, 0.5)} 0%, ${hexA(ca, 0.16)} 42%, rgba(11,15,23,.9) 49.5%, rgba(11,15,23,.9) 50.5%, ${hexA(cb, 0.16)} 58%, ${hexA(cb, 0.5)} 100%)`;
   const when = whenChip(g, now);
   if (!live) when.append(countdown(g.start));
-  return sheen(h('div.gotd', { class: justTapped(g.id, 'gameId') && !reduced() ? 'clash' : '' },
-    h('div.split', { style: { background: split } }),
-    h('div.glowa', { style: { background: `radial-gradient(closest-side, ${hexA(ca, 0.45)}, transparent)` } }),
-    h('div.glowb', { style: { background: `radial-gradient(closest-side, ${hexA(cb, 0.45)}, transparent)` } }),
-    h('div.slash'),
+  // Each side's color shows only as a thin edge on its own side.
+  return sheen(h('div.gotd', { style: { '--ca': hexA(ca, 0.9), '--cb': hexA(cb, 0.9) } },
     h('div.sheen'),
-    h('div.gtop', h('span.tagv', '★ Game of the day'), when),
+    h('div.gtop', h('span.tagv', 'Game of the day'), when),
     h('div.stage', side(sa), h('div.vs', team ? 'AT' : 'VS'), side(sb)),
     h('div.why', `${whyLine(g)} · ${LEAGUE[g.sport] || ''}${g.event && !team ? ` · ${g.event}` : ''}`),
     probBar(g),
@@ -195,27 +194,22 @@ function teamCell(g, s, score, lead) {
     score != null ? h('div.score', { class: lead ? 'lead' : '' }, score) : null);
 }
 
-function glowFor(ca, cb) {
-  return h('div.glow', { style: { background: `linear-gradient(100deg, ${hexA(ca, 0.95)} 0%, transparent 44%, transparent 56%, ${hexA(cb, 0.95)} 100%)` } });
-}
-
 function teamGame(g, now) {
   const m = marketsFor(g, now);
   const f = (market, side) => m.find((o) => o.market === market && o.side === side);
   const z = tz();
-  const glow = glowFor(g.away.color, g.home.color);
   if (started(g, now)) {
     const fin = g.status === 'final';
     const s = g.score || {};
     const label = g.status === 'pre' ? 'Starting now · score soon' : fin ? (g.clock || 'Final') : (g.clock || 'Live');
-    return h('div.card.game', glow,
+    return h('div.card.game', { class: fin ? 'fin' : g.status === 'in' ? 'live' : '' },
       h('div.ghead', h('span', { class: fin ? '' : 'live' }, label), h('span', LEAGUE[g.sport])),
       teamCell(g, 'away', g.status === 'pre' ? '–' : s.away ?? 0, fin && s.away > s.home),
       teamCell(g, 'home', g.status === 'pre' ? '–' : s.home ?? 0, fin && s.home > s.away));
   }
-  return h('div.card.game', glow,
+  return h('div.card.game',
     h('div.ghead', h('span', `${clock(g.start, z)} · ${LEAGUE[g.sport]}`), g.odds ? null : h('span.soon', 'Lines soon')),
-    h('div.cols', h('div'), h('div.colh', 'Spread'), h('div.colh', 'Total'), h('div.colh', 'Money')),
+    h('div.cols', h('div'), h('div.colh', 'Line'), h('div.colh', 'O/U'), h('div.colh', 'Win')),
     h('div.cols',
       teamCell(g, 'away'),
       oddBtn(f('spread', 'away'), f('spread', 'away') ? fmtLine(f('spread', 'away').line) : null),
@@ -228,37 +222,41 @@ function teamGame(g, now) {
       oddBtn(f('ml', 'home'))));
 }
 
-function fighter(g, s, result) {
+/** One corner of a fight card: face, name, record; the winner in lime once it's over. */
+function fside(g, s, result) {
   const p = g[s];
   const won = result && result.winner === s;
-  return h('div.team',
-    logo({ ...p, color: CORNER[s] }, g.sport, 30),
-    h('div.tname', h('span.a', { style: result && !won ? { color: 'var(--tx3)' } : won ? { color: 'var(--volt)' } : null }, p.name),
-      h('span.n', p.record || (s === 'a' ? 'Red corner' : 'Blue corner'))));
+  return h('div.fside', { class: result ? (won ? 'won' : 'lost') : '' },
+    logo({ ...p, color: CORNER[s] }, g.sport, 44),
+    h('div.nm', p.name),
+    h('div.rec', p.record || (s === 'a' ? 'Red corner' : 'Blue corner')));
 }
 
 const METHOD = { ko: 'KO/TKO', sub: 'Sub', dec: 'Decision', dq: 'DQ', draw: 'Draw', nc: 'No contest' };
+const last = (name) => String(name || '').split(' ').slice(-1)[0];
 
+/** UFC and boxing: a tale-of-the-tape card, the two fighters face to face. */
 function fightGame(g, now) {
   const m = marketsFor(g, now);
   const z = tz();
   const r = g.fight?.result;
-  const tag = [LEAGUE[g.sport], g.main ? 'Main event' : g.weight, g.fight?.rounds ? `${g.fight.rounds} rds` : null].filter(Boolean).join(' · ');
-  const glow = glowFor(CORNER.a, CORNER.b);
+  const what = [LEAGUE[g.sport], g.main ? 'Main event' : g.weight, g.fight?.rounds ? `${g.fight.rounds} rds` : null];
+  const faceoff = h('div.faceoff', fside(g, 'a', r), h('div.fvs', h('span', 'VS')), fside(g, 'b', r));
   if (started(g, now)) {
-    const res = r ? `${METHOD[r.method] || 'Result in'}${r.round && r.method !== 'dec' ? ` · R${r.round}` : ''}` : (g.status === 'final' ? 'Final' : g.status === 'pre' ? 'Starting now · result soon' : 'Live');
-    return h('div.card.game', glow,
-      h('div.ghead', h('span', { class: g.status === 'in' ? 'live' : '' }, res), h('span', tag)),
-      fighter(g, 'a', r), fighter(g, 'b', r));
+    const inPlay = g.status === 'in';
+    const res = r ? `${METHOD[r.method] || 'Result in'}${r.round && r.method !== 'dec' ? ` · R${r.round}` : ''}` : (g.status === 'final' ? 'Final' : g.status === 'pre' ? 'Starting now' : (g.clock && g.clock !== 'Live' ? g.clock : 'Live'));
+    return h('div.card.game.fight', { class: inPlay ? 'live' : r || g.status === 'final' ? 'fin' : '' },
+      h('div.fmeta', h('span', { class: inPlay ? 'live' : '' }, res), ` · ${what.filter(Boolean).join(' · ')}`),
+      faceoff,
+      r ? h('div.fres', `${last(g[r.winner]?.name)} by ${METHOD[r.method] || 'result'}`) : null);
   }
   const win = (s) => m.find((o) => o.market === 'fight_ml' && o.side === s);
   const props = m.filter((o) => o.market !== 'fight_ml');
   const open = S.ui.open[g.id];
-  return h('div.card.game', glow,
-    h('div.ghead', h('span', `${clock(g.start, z)} · ${tag}`), h('span', g.event || '')),
-    h('div.cols.two', fighter(g, 'a'), oddBtn(win('a'))),
-    h('div.cols.two', fighter(g, 'b'), oddBtn(win('b'))),
-    !win('a') ? h('div.dim', { style: { fontSize: '12px', marginTop: '6px' } }, 'Lines come in closer to fight time.') : null,
+  return h('div.card.game.fight',
+    h('div.fmeta', [clock(g.start, z), ...what, g.event].filter(Boolean).join(' · ')),
+    faceoff,
+    win('a') || win('b') ? h('div.fodds', oddBtn(win('a'), last(g.a.name)), oddBtn(win('b'), last(g.b.name))) : h('div.fnote', 'Lines come in closer to fight time.'),
     props.length ? h('button.more', { onclick: () => { S.ui.open[g.id] = !open; changed('ui'); } }, open ? 'Fewer bets' : `More bets (${props.length})`) : null,
     open ? h('div.props', props.map((o) => h(`button.prop${inSlip(o.key) ? '.on' : ''}`, { class: justTapped(o.key) && !reduced() ? 'pop' : '', onclick: () => toggle(o) }, h('span', o.label), h('span.p', price(o.dec))))) : null);
 }
@@ -276,7 +274,7 @@ function liveStrip(live, now) {
     const lead = (s) => team && !pre && (sc[s] ?? 0) > (sc[s === sa ? sb : sa] ?? 0);
     const up = pre ? {} : scoreUp(g);
     return h('div.lcard',
-      h('div.lt', pre ? h('span', 'Starting now') : h('span.livebadge', 'LIVE'), h('span', pre ? 'score soon' : (g.clock && g.clock !== 'Live' ? g.clock : LEAGUE[g.sport]))),
+      h('div.lt', pre ? h('span', 'Starting now') : h('span.livebadge', 'Live'), pre ? h('span', 'score soon') : h('span.clk', g.clock && g.clock !== 'Live' ? g.clock : LEAGUE[g.sport])),
       [sa, sb].map((s) => h('div.lrow', logo(teamOf(g, s), g.sport, 22), h('span', nameOf(g, s)), h('span.sc', { class: `${lead(s) ? 'lead' : ''}${up[s] ? ' up' : ''}` }, val(s)))));
   };
   return h('div',
@@ -337,39 +335,34 @@ export function winnerSide(g) {
   return g.fight?.result?.winner || null;
 }
 
-/** Tint the background lights with the Game of the Day's two colors. */
-function tint(g) {
-  const root = globalThis.document?.documentElement;
-  if (!root || !g) return;
-  const team = !!g.home;
-  root.style.setProperty('--amb-a', hexA(sideColor(g, team ? 'away' : 'a'), 0.17, 'rgba(0,107,182,.16)'));
-  root.style.setProperty('--amb-b', hexA(sideColor(g, team ? 'home' : 'b'), 0.13, 'rgba(206,17,65,.12)'));
-}
-
 export function todayView() {
   const now = Date.now();
   const games = todaysGames(now);
   const sport = S.ui.sport;
   const count = (s) => games.filter((g) => g.status === 'pre' && g.start > now && (s === 'all' || g.sport === s)).length;
   const best = bestGame(games, now);
-  tint(best);
   const pick = games.filter((g) => sport === 'all' || g.sport === sport).sort((a, b) => a.start - b.start || (b.order ?? 0) - (a.order ?? 0));
   const pre = pick.filter((g) => g.status === 'pre' && g.start > now);
   const live = games.filter((g) => g.status === 'in' || (g.status === 'pre' && g.start <= now)).sort((a, b) => a.start - b.start);
   const fin = pick.filter((g) => ['final', 'canceled', 'postponed'].includes(g.status));
   const card = (g) => (g.home ? teamGame(g, now) : fightGame(g, now));
   const showFinal = S.ui.open.__final;
+  const liveIn = (k) => games.some((g) => g.status === 'in' && (k === 'all' || g.sport === k));
+  const loading = !S.ui.gamesIn && !games.length;
   return h('div',
+    S.ui.offline ? h('div.feedbar', h('span', 'Feed paused · Your stamped tickets are safe'), h('button', { onclick: () => { S.refreshFeed?.(); toast('Checking the feed.'); } }, 'Refresh')) : null,
     awayCard(),
     best ? heroCard(best, now) : null,
     daysSection(now),
     liveStrip(live, now),
     free5Card(games, now),
-    h('div.sec', h('span', h('span.ic', icon('all')), 'Today\'s board'), h('span', h('span', 'Odds'), info('odds'))),
+    h('div.sec', h('span', 'Up next'), h('span', h('span', 'Odds'), info('odds'))),
     note('odds'),
-    h('div.pills', SPORTS.map(([k, label]) => h(`button.pill${sport === k ? '.on' : ''}`, { onclick: () => { S.ui.sport = k; changed('ui'); } }, icon(k), label, h('span.n', count(k))))),
-    pre.map(card),
-    !pre.length ? h('div.card.empty', games.length ? 'Nothing left to bet on today.' : 'No games today. New ones show up the morning they\'re played.') : null,
+    h('div.pills', SPORTS.map(([k, label]) => h(`button.pill${sport === k ? '.on' : ''}`, { onclick: () => { S.ui.sport = k; changed('ui'); } }, icon(k), label, h('span.n', count(k)), liveIn(k) ? h('span.lp', { 'aria-label': 'live' }) : null))),
+    loading ? skeleton(3) : pre.map(card),
+    !loading && !pre.length ? h('div.card', games.length
+      ? emptyState('watch', 'That\'s the board for today.', 'New games show up the morning they\'re played.')
+      : emptyState('watch', 'Quiet night. Nothing on the board.', 'New games show up the morning they\'re played.')) : null,
     fin.length ? h('button.sec', { style: { width: '100%' }, onclick: () => { S.ui.open.__final = !showFinal; changed('ui'); } }, h('span', `Final · ${fin.length}`), h('span', showFinal ? 'Hide' : 'Show')) : null,
     showFinal ? fin.map(card) : null);
 }

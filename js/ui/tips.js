@@ -16,7 +16,7 @@ export const TIPS = {
   house: 'Everything you\'ve put into bets and Plinko, minus everything paid back.',
   debt: 'Below zero, the balance grows 3% a day until your pay clears it. Pay always clears debt before anything else.',
   pocket: 'Each time you play a bet here that you were going to make for real, those dollars stay with you.',
-  hours: 'Every T is 4 minutes of work, so 15 T is an hour.',
+  hours: 'Every T is 7½ minutes of work, so 8 T is an hour.',
   bounce: 'How big your next bet is after a loss, compared with after a win. Most people bet bigger after a loss.',
   free5: 'Five picks a day with nothing at stake. Same games, same sweat, no cost.',
   kept: 'Every time you play a bet here instead of betting real money, those dollars count here. The lime line shows what they\'d be worth left alone at 10% a year.',

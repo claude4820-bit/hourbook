@@ -32,6 +32,6 @@ test('box score and house meter', () => {
   assert.equal(r.record, '1-1');
   assert.equal(r.net, Math.round(171.43 + 70 - 250));
   assert.equal(r.steadyGap, 1300);
-  assert.equal(r.earnedHours, '216h');
+  assert.equal(r.earnedHours, '405h'); // 3,240 T at 8 T an hour
   assert.equal(houseTake({ betStaked: 150, betReturned: 171.43, plinkoStaked: 100, plinkoReturned: 70 }), 9);
 });

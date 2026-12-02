@@ -33,7 +33,6 @@ export function scrub(host, read, { onCol, tipTop = 2 } = {}) {
       if (!pt) return;
       d.style.transform = `translate(${x}px, ${pt.y.toFixed(1)}px)`;
       d.style.background = pt.color;
-      d.style.boxShadow = `0 0 10px ${pt.color}`;
     });
     tip.replaceChildren(...p.tip);
     const tw = tip.offsetWidth || 140;

@@ -1,6 +1,6 @@
 # Hourbook
 
-A private sportsbook for two friends where the money is time. Your pay comes in **T**: 15 T an hour on weekdays and 30 T an hour on weekends, earned even while the app is closed. One T is four minutes of work.
+A private sportsbook for two friends where the money is time. Your pay comes in **T**: 8 T an hour on weekdays and 16 T an hour on weekends, earned even while the app is closed. One T is seven and a half minutes of work. (Until December 2, 2026 it was 15 and 30; pay from before then stays as it was.)
 
 - **Today:** NFL and NBA (spread, total, moneyline, parlays), UFC (winner, method, round) and boxing (winner, goes the distance). Only the phone's local day is shown, and every game closes at its start.
 - **Play:** Plinko, plus Clash Royale 1v1s and real-life props against each other with no house cut.
