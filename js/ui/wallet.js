@@ -4,7 +4,7 @@ import { S, changed, db, liveWallet, tz, toast } from './state.js';
 import { steady, payRate, CREDIT_LIMIT } from '../core/wallet.js';
 import { houseTake } from '../core/recap.js';
 import { records, bounceBack } from '../core/dart.js';
-import { startOfLocalWeek, DAY } from '../core/time.js';
+import { startOfLocalWeek, localParts, DAY } from '../core/time.js';
 import { T, T1, signedT, hours, money, dayLabel, clock } from './format.js';
 import { series, chart, RANGES } from './chart.js';
 import { info, note } from './tips.js';
@@ -54,6 +54,11 @@ function chartCard(me, ledger, label) {
       h('span.sp'), gap != null ? h('span.num', gap > 0 ? `Steady You +${Math.round(gap).toLocaleString('en-US')}` : `You +${Math.round(-gap).toLocaleString('en-US')}`) : null));
 }
 
+function weekStartLabel(ws, tz) {
+  const p = localParts(ws, tz);
+  return `Mon ${p.m}/${p.d}`;
+}
+
 function weekBox(me) {
   const now = Date.now();
   const ws = startOfLocalWeek(now, me.tz);
@@ -68,7 +73,8 @@ function weekBox(me) {
   const duels = S.duels.filter((d) => d.status === 'done' && (d.endedAt || 0) >= ws && (d.by.uid === S.uid || d.to?.uid === S.uid));
   const dw = duels.filter((d) => d.winner === S.uid).length;
   const bb = bounceBack(S.bets.slice(0, 60));
-  const earned = steady(ws, now, me.tz).earned;
+  // Pay counts from the later of the week's start and the player's first sign-in.
+  const earned = steady(Math.max(ws, me.createdAt || ws), now, me.tz).earned;
   const rows = [
     ['Record', `${r.you.w}-${r.you.l}`],
     ['Dart', `${r.dart.w}-${r.dart.l}`],
@@ -80,7 +86,7 @@ function weekBox(me) {
   ];
   if (bb.n >= 4 && bb.afterLoss && bb.afterWin) rows.push([h('span', 'Next bet after a loss', info('bounce')), `${bb.afterLoss.toFixed(1)}x · after a win ${bb.afterWin.toFixed(1)}x`]);
   return h('div.card',
-    h('div.row', h('b', 'Box score'), h('div.sp'), h('span.dim', { style: { fontSize: '12px' } }, `Week of ${dayLabel(ws, me.tz)}`)),
+    h('div.row', h('b', 'Box score'), h('div.sp'), h('span.dim', { style: { fontSize: '12px' } }, `Week of ${weekStartLabel(ws, me.tz)}`)),
     note('bounce'),
     h('table.box', h('tbody', rows.map(([k, v]) => h('tr', h('td.muted', k), h('td.num', v))))));
 }
