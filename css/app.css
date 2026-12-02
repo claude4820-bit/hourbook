@@ -359,7 +359,7 @@ nav.bot .badge { position: absolute; top: 7px; left: calc(50% + 6px); background
 
 /* Opening: the daily pulse */
 .intro { position: fixed; inset: 0; z-index: 60; overflow-y: auto; background: radial-gradient(420px 360px at 85% 0%, rgba(184, 255, 44, .1), transparent 70%),
-  radial-gradient(420px 380px at 0% 60%, rgba(0, 229, 255, .09), transparent 70%), rgba(5, 7, 10, .97);
+  radial-gradient(420px 380px at 0% 60%, rgba(0, 229, 255, .09), transparent 70%), #05070a;
   display: flex; flex-direction: column; padding: calc(22px + env(safe-area-inset-top, 0px)) 20px calc(22px + var(--safe-b)); animation: fade-in .3s ease; }
 .intro.out { animation: intro-out .35s ease forwards; }
 @keyframes intro-out { to { opacity: 0; transform: scale(1.03); } }
