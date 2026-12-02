@@ -32,7 +32,7 @@ test('chart lines carried forward match a fresh computation', async () => {
   }
 });
 
-test('the board keeps tonight\'s after-midnight fights until 4 AM', async () => {
+test('the board keeps tonight\'s after-midnight fights until 4 AM, and shows the new day from midnight', async () => {
   const { S } = await import('../js/ui/state.js');
   const { todaysGames } = await import('../js/ui/today.js');
   const { zonedToUtc, HOUR } = await import('../js/core/time.js');
@@ -46,7 +46,7 @@ test('the board keeps tonight\'s after-midnight fights until 4 AM', async () => 
   ]);
   const ids = (t) => todaysGames(t).map((g) => g.id).sort();
   assert.deepEqual(ids(at(5, 18)), ['early', 'main']);
-  assert.deepEqual(ids(at(6, 0, 10)), ['early', 'main']);
+  assert.deepEqual(ids(at(6, 0, 10)), ['early', 'main', 'next']);
   assert.deepEqual(ids(at(6, 4, 1)), ['next']);
   assert.ok(HOUR === 3600e3);
 });
