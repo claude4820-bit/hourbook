@@ -1,2 +1,45 @@
-# hourbook
-Hourbook: a time-wallet sportsbook game for two friends
+# Hourbook
+
+A private sportsbook for two friends where the money is time. Your pay comes in **T**: 15 T an hour on weekdays and 30 T an hour on weekends, earned even while the app is closed. One T is four minutes of work.
+
+- **Today:** NFL and NBA (spread, total, moneyline, parlays), UFC (winner, method, round) and boxing (winner, goes the distance). Only the phone's local day is shown, and every game closes at its start.
+- **Play:** Plinko, plus Clash Royale 1v1s and real-life props against each other with no house cut.
+- **My Bets:** your record next to Dart, a rival who bets the same stakes on random picks.
+- **Wallet:** your balance racing Steady You (the same start with no bets), the house take, a Monday box score and Pocket.
+
+Savings grow 5% a week. You can borrow down to −1,800 T, and debt grows 3% a day until pay clears it.
+
+## How it runs (all free)
+
+| Part | What it does |
+| --- | --- |
+| GitHub Pages | Hosts the site, rebuilt on every push to `main` (`.github/workflows/pages.yml`). |
+| GitHub Actions | Every 20 minutes `feed/run.mjs` pulls ESPN games and scores, fight lines from The Odds API, then settles bets (`.github/workflows/feed.yml`). Fight lines cost 1 credit a call and are bought only when a fight is within 36 hours, at most 8 a day, so a busy month uses about 100 of the free 500. |
+| Firebase | Google sign-in and the Firestore database (Spark plan, no card). |
+
+Only the two emails in the `PLAYERS` secret can sign in. The first one is the host, who can see the other player's wallet and enter boxing results.
+
+## Setup
+
+1. Repo settings > Pages > Source: **GitHub Actions**.
+2. Firebase console: create a project, turn on **Authentication > Google**, add `<user>.github.io` under **Authorized domains**, and create a **Firestore** database in production mode.
+3. Project settings > Your apps > Web app: copy the `firebaseConfig` block. Service accounts: generate a private key.
+4. Get a free key at the-odds-api.com.
+5. Repo settings > Secrets and variables > Actions:
+   - `FIREBASE_CONFIG`: the `firebaseConfig` block (JSON or the pasted JavaScript both work). A secret named `FIREBASE` works too.
+   - `FIREBASE_SERVICE_ACCOUNT`: the whole private key file.
+   - `ODDS_API_KEY`: the odds key.
+   - `PLAYERS`: `hostEmail,playerEmail`.
+6. Merge to `main`. The feed job writes the allow list and publishes `firestore.rules` itself. If the rules step fails, paste `firestore.rules` into Firestore > Rules.
+
+Without `FIREBASE_CONFIG` the site runs as a local demo with made-up games.
+
+## Develop
+
+```
+npm install
+npm test
+node tools/build-site.mjs   # writes _site/
+```
+
+Open `index.html` through any static server to play the demo. Tests cover the wallet math, odds, settling, Plinko odds, the ESPN and odds parsers, and a click-through of every screen in jsdom.

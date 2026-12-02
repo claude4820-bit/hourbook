@@ -1,0 +1,62 @@
+rules_version = '2';
+// Hourbook: two players only. The allow list (allow/{email}) is written by the feed job
+// from the PLAYERS secret, so no email address lives in this public file.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null && request.auth.token.email_verified == true; }
+    function allowDoc() { return /databases/$(db)/documents/allow/$(request.auth.token.email.lower()); }
+    function allowed() { return signedIn() && exists(allowDoc()); }
+    function isHost() { return allowed() && get(allowDoc()).data.role == 'host'; }
+    function isMe(uid) { return allowed() && request.auth.uid == uid; }
+    function sharing(uid) { return get(/databases/$(db)/documents/users/$(uid)).data.settings.sharing == true; }
+
+    match /allow/{email} {
+      allow read: if signedIn() && request.auth.token.email.lower() == email;
+    }
+    match /meta/{id} { allow read: if allowed(); }
+
+    // Games come from the feed job. The host may type in a boxing result.
+    match /games/{id} {
+      allow read: if allowed();
+      allow update: if isHost()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'fight', 'updatedAt', 'resultBy']);
+    }
+
+    // Free 5: each player writes only their own picks.
+    match /free5/{day} {
+      allow read: if allowed();
+      allow update: if allowed()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['picks', 'names'])
+        && request.resource.data.picks.diff(resource.data.get('picks', {})).affectedKeys().hasOnly([request.auth.uid])
+        && request.resource.data.get('names', {}).diff(resource.data.get('names', {})).affectedKeys().hasOnly([request.auth.uid]);
+    }
+
+    // Duels and props between the two players.
+    match /duels/{id} {
+      allow read, create, update: if allowed();
+    }
+
+    match /users/{uid} {
+      allow read: if isMe(uid) || isHost();
+      allow list: if isHost();
+      allow create, update: if isMe(uid);
+      // A bet's time must match the server's clock, so a phone set behind can't bet after a start.
+      match /bets/{id} {
+        allow read: if isMe(uid) || isHost();
+        allow create: if isMe(uid)
+          && request.resource.data.placedAt is number
+          && request.resource.data.placedAt > request.time.toMillis() - 60000
+          && request.resource.data.placedAt < request.time.toMillis() + 60000;
+      }
+      match /ledger/{id} {
+        allow read: if isMe(uid) || isHost();
+        allow create, update: if isMe(uid);
+      }
+      // Real-money notes stay private unless the player turns sharing on.
+      match /private/{id} {
+        allow read: if isMe(uid) || (isHost() && sharing(uid));
+        allow write: if isMe(uid);
+      }
+    }
+  }
+}

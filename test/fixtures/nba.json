@@ -1,0 +1,22 @@
+{"events":[
+ {"id":"401910061","date":"2026-12-02T00:00Z","name":"Washington Wizards at Charlotte Hornets","shortName":"WSH @ CHA",
+  "competitions":[{"id":"401910061","date":"2026-12-02T00:00Z",
+   "status":{"clock":0,"period":0,"type":{"id":"1","name":"STATUS_SCHEDULED","state":"pre","completed":false,"shortDetail":"12/1 - 7:00 PM EST"}},
+   "competitors":[
+    {"homeAway":"home","score":"0","team":{"abbreviation":"CHA","displayName":"Charlotte Hornets","shortDisplayName":"Hornets","color":"008ca8","alternateColor":"1d1060"},"records":[{"summary":"9-11"}]},
+    {"homeAway":"away","score":"0","team":{"abbreviation":"WSH","displayName":"Washington Wizards","shortDisplayName":"Wizards","color":"e31837","alternateColor":"002b5c"}}],
+   "odds":[{"provider":{"id":"100","name":"DraftKings"},"details":"CHA -3.5","overUnder":213.5,"spread":-3.5,
+     "moneyline":{"home":{"close":{"odds":"-155"},"open":{"odds":"-132"}},"away":{"close":{"odds":"+131"},"open":{"odds":"+111"}}},
+     "pointSpread":{"home":{"close":{"line":"-3.5","odds":"-112"}},"away":{"close":{"line":"+3.5","odds":"-108"}}},
+     "total":{"over":{"close":{"line":"o213.5","odds":"-112"}},"under":{"close":{"line":"u213.5","odds":"-108"}}}}]}]},
+ {"id":"401910062","date":"2026-12-01T00:30Z","name":"Lakers at Rockets","shortName":"LAL @ HOU",
+  "competitions":[{"id":"401910062","date":"2026-12-01T00:30Z",
+   "status":{"type":{"name":"STATUS_FINAL","state":"post","completed":true,"shortDetail":"Final/OT"}},
+   "competitors":[
+    {"homeAway":"home","score":"118","winner":true,"team":{"abbreviation":"HOU","displayName":"Houston Rockets","color":"ce1141"}},
+    {"homeAway":"away","score":"112","winner":false,"team":{"abbreviation":"LAL","displayName":"Los Angeles Lakers","color":"552583"}}]}]},
+ {"id":"401910063","date":"2026-12-01T01:00Z","name":"Old shape","shortName":"A @ B",
+  "competitions":[{"date":"2026-12-01T01:00Z","status":{"type":{"name":"STATUS_POSTPONED","state":"post"}},
+   "competitors":[{"homeAway":"home","team":{"abbreviation":"B"}},{"homeAway":"away","team":{"abbreviation":"A"}}],
+   "odds":[{"provider":{"name":"ESPN BET"},"overUnder":220,"spread":2.5,"homeTeamOdds":{"moneyLine":120},"awayTeamOdds":{"moneyLine":-140}}]}]}
+]}

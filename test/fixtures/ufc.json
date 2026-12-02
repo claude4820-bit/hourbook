@@ -1,0 +1,13 @@
+{"events":[{"id":"600","name":"UFC Fight Night: Prochazka vs. Stirling","date":"2026-11-21T15:00Z","competitions":[
+ {"id":"401927850","date":"2026-11-21T18:00Z","format":{"regulation":{"periods":3}},"type":{"abbreviation":"Featherweight"},
+  "status":{"clock":300,"displayClock":"5:00","period":3,"type":{"name":"STATUS_FINAL","state":"post","completed":true,"shortDetail":"Final"}},
+  "competitors":[{"order":1,"winner":false,"athlete":{"displayName":"Aljamain Sterling"}},{"order":2,"winner":true,"athlete":{"displayName":"Kevin Vallejos"}}],
+  "details":[{"type":{"id":"1","text":"Unofficial Winner Decision"}},{"type":{"text":"Fight Over"}}]},
+ {"id":"401922277","date":"2026-11-21T18:00Z","format":{"regulation":{"periods":5}},"type":{"abbreviation":"Light Heavyweight"},
+  "status":{"clock":298,"displayClock":"4:58","period":2,"type":{"name":"STATUS_FINAL","state":"post","completed":true,"shortDetail":"Final"}},
+  "competitors":[{"order":1,"winner":false,"athlete":{"displayName":"Jiří Procházka"}},{"order":2,"winner":true,"athlete":{"displayName":"Navajo Stirling"}}],
+  "details":[{"type":{"text":"Unofficial Winner Kotko"}},{"type":{"text":"Knockdown"}}]},
+ {"id":"401937586","date":"2026-12-05T15:00Z","format":{"regulation":{"periods":3}},
+  "status":{"type":{"name":"STATUS_SCHEDULED","state":"pre"}},
+  "competitors":[{"order":2,"winner":false,"athlete":{"displayName":"Robert Bryczek"}},{"order":1,"winner":false,"athlete":{"displayName":"Anvarbek Daniyalbekov"}}]}
+]}]}
