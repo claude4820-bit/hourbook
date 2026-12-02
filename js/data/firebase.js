@@ -115,7 +115,10 @@ export function createFirebaseStore(config) {
     async signIn() {
       const p = new GoogleAuthProvider();
       try { await signInWithPopup(auth, p); } catch (e) {
-        if (/popup/.test(e.code || '')) await signInWithRedirect(auth, p); else throw e;
+        const code = e.code || '';
+        if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return;
+        if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') await signInWithRedirect(auth, p);
+        else throw e;
       }
     },
     signOut: () => fbSignOut(auth),

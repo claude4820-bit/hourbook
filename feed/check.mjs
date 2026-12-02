@@ -70,7 +70,14 @@ async function main() {
       } else if (fs.status === 404) no('No Firestore database yet. Firebase console > Firestore > Create database.');
       else meh(`Couldn't look at Firestore (${why(fs)}).`);
 
-      const perms = ['firebaserules.rulesets.create', 'firebaserules.releases.create', 'firebaserules.releases.update', 'datastore.entities.create', 'datastore.entities.update'];
+      const rel = await call(`https://firebaserules.googleapis.com/v1/projects/${p}/releases`, token);
+      const names = (rel.body?.releases || []).map((r) => r.name.split('/').pop());
+      const hasFs = names.includes('cloud.firestore');
+      if (rel.status === 200) ok(`Security rules service is on (${hasFs ? 'Firestore has starter rules; the feed job swaps in ours after merge' : 'no Firestore rules yet; the feed job adds ours after merge'}).`);
+      else meh(`Couldn't reach the security rules service (${why(rel)}).`);
+
+      // Publishing updates the cloud.firestore release when it exists and creates it otherwise.
+      const perms = ['firebaserules.rulesets.create', hasFs ? 'firebaserules.releases.update' : 'firebaserules.releases.create', 'datastore.entities.create', 'datastore.entities.update'];
       const iam = await call(`https://cloudresourcemanager.googleapis.com/v1/projects/${p}:testIamPermissions`, token, { method: 'POST', body: JSON.stringify({ permissions: perms }) });
       if (iam.status === 200) {
         const have = new Set(iam.body.permissions || []);
@@ -79,10 +86,6 @@ async function main() {
         else if (lack.some((x) => x.startsWith('datastore'))) no(`The service account can't write to Firestore (${lack.join(', ')}).`);
         else no(`The service account can't publish security rules (lacks ${lack.join(', ')}). Paste firestore.rules into Firestore > Rules by hand after merging.`);
       } else meh(`Couldn't check the service account's permissions (${why(iam)}).`);
-
-      const rel = await call(`https://firebaserules.googleapis.com/v1/projects/${p}/releases`, token);
-      if (rel.status === 200) ok(`Security rules service is on (${(rel.body.releases || []).length} release(s) so far; the feed job publishes ours after merge).`);
-      else meh(`Couldn't reach the security rules service (${why(rel)}).`);
 
       const cfg = await call(`https://identitytoolkit.googleapis.com/admin/v2/projects/${p}/config`, token);
       if (cfg.status === 200) {

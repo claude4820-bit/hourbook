@@ -214,7 +214,11 @@ function gate() {
     h('button.btn', {
       onclick: (e) => {
         e.currentTarget.disabled = true;
-        db().signIn().catch((err) => { console.warn(err); toast('Sign-in didn\'t finish. Try again.'); changed('auth'); });
+        db().signIn().catch((err) => {
+          console.warn(err);
+          toast(err?.code === 'auth/unauthorized-domain' ? 'Sign-in isn\'t allowed on this web address yet.' : 'Sign-in didn\'t finish. Try again.');
+          changed('auth');
+        });
       },
     }, 'Sign in with Google'));
 }
