@@ -6,31 +6,19 @@ import { maxStake } from '../core/wallet.js';
 import { T, signedT, hours } from './format.js';
 import { info, note } from './tips.js';
 import { soundPill, pegHit, paintRings, trail, landed } from './plinkofx.js';
-import { reduced } from './fx.js';
 
 // ---------- Plinko ----------
-const P = { canvas: null, ctx: null, balls: [], flashes: new Map(), hits: [], stake: 10, raf: 0, w: 0, hgt: 0, slotEls: [], low: false };
-
-// Slow-mo for a ball headed to an edge slot (6x or 16x): its last two rows play at about
-// a third of the speed while the board leans in, then everything snaps back on landing.
-// About a third of a second longer in all. Only the picture slows: the slot was decided
-// (and saved) when the ball was dropped.
-const SLOW_ROWS = 2, SLOW_RATE = 0.36;
-
-/** How many rows a ball has fallen by now, slow-mo included. */
-function rowsIn(b, now) {
-  const t = (now - b.t0) / b.step;
-  const s = ROWS - SLOW_ROWS;
-  return b.slow && t > s ? s + (t - s) * SLOW_RATE : t;
-}
+const P = { canvas: null, ctx: null, balls: [], flashes: new Map(), hits: [], stake: 10, raf: 0, w: 0, hgt: 0, slotEls: [] };
 
 /** How much of a ball's result the balance hides while it's still falling. */
 function hide(b, v) { S.hidden = (S.hidden || 0) + v - (b.h || 0); b.h = v; changed('me'); }
 
-function slotClass(m) {
-  if (m >= 16) return 'hot top';
-  if (m >= 3) return 'hot';
-  return m < 1 ? 'low' : '';
+function slotColor(m) {
+  if (m >= 16) return '#ffc845';
+  if (m >= 6) return '#ffb547';
+  if (m >= 3) return '#b8ff2c';
+  if (m > 1) return '#3f5a14';
+  return 'rgba(255,255,255,0.07)';
 }
 
 function geom() {
@@ -42,7 +30,7 @@ function geom() {
 }
 
 function size() {
-  if (!P.canvas || P.canvas.classList.contains('zoom')) return; // a zoomed board measures big
+  if (!P.canvas) return;
   const r = P.canvas.getBoundingClientRect();
   const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
   P.w = r.width; P.hgt = r.height;
@@ -50,67 +38,31 @@ function size() {
   P.ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
-/** Lean the board in toward the slot a ball is headed for. */
-function zoomTo(b) {
-  if (!P.canvas || !P.w) return;
-  const { dx, cx } = geom();
-  const k = b.path.reduce((s, x) => s + x, 0);
-  P.canvas.style.transformOrigin = `${((cx + (k - ROWS / 2) * dx) / P.w * 100).toFixed(1)}% 88%`;
-  P.canvas.classList.add('zoom');
-}
-
-function unzoom() {
-  if (P.balls.some((b) => b.zoomed && !b.landed)) return;
-  P.canvas?.classList.remove('zoom');
-}
-
-/** Pegs raised off the board: a soft shadow under each, a faint light on top. A peg a ball
- *  just touched dips a pixel and flashes a thin cyan rim. Three fills for the whole board. */
-function pegs(ctx, now, { dx, dy, top, cx }) {
-  const pr = Math.max(2, dx * 0.09);
-  const off = Math.max(1, pr * 0.5);
-  const still = reduced();
-  const shade = new Path2D(), body = new Path2D(), light = new Path2D(), hits = [];
-  for (let i = 0; i < ROWS; i++) {
-    for (let j = 0; j < i + 3; j++) {
-      const x = cx + (j - (i + 2) / 2) * dx;
-      const f = P.flashes.get(`${i}:${j}`);
-      const age = f ? now - f : Infinity;
-      const y = top + i * dy + (!still && age < 90 ? 1 : 0);
-      shade.moveTo(x + off * 0.4 + pr * 1.1, y + off); shade.arc(x + off * 0.4, y + off, pr * 1.1, 0, Math.PI * 2);
-      body.moveTo(x + pr, y); body.arc(x, y, pr, 0, Math.PI * 2);
-      light.moveTo(x - pr * 0.3 + pr * 0.42, y - pr * 0.35); light.arc(x - pr * 0.3, y - pr * 0.35, pr * 0.42, 0, Math.PI * 2);
-      if (age < 160) hits.push([x, y, age]);
-      else if (f) P.flashes.delete(`${i}:${j}`);
-    }
-  }
-  ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fill(shade);
-  ctx.fillStyle = '#3b4250'; ctx.fill(body);
-  ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fill(light);
-  ctx.lineWidth = 1.5;
-  for (const [x, y, age] of hits) {
-    ctx.strokeStyle = `rgba(0,229,255,${(0.9 * (1 - age / 160)).toFixed(2)})`;
-    ctx.beginPath(); ctx.arc(x, y, pr + 1.2, 0, Math.PI * 2); ctx.stroke();
-  }
-}
-
 function draw(now) {
   const ctx = P.ctx;
-  for (const b of P.balls) if (!b.landed && !b.failed && rowsIn(b, now) >= ROWS) land(b);
+  for (const b of P.balls) if (!b.landed && !b.failed && (now - b.t0) / b.step >= ROWS) land(b);
   if (!ctx || !P.w) { // nothing to paint on: keep time so balls still land
     P.balls = P.balls.filter((b) => !b.gone);
     next();
     return;
   }
-  const g = geom();
-  const { W, H, dx, dy, top, cx } = g;
+  const { W, H, dx, dy, top, cx } = geom();
   ctx.clearRect(0, 0, W, H);
-  pegs(ctx, now, g);
+  const pr = Math.max(2, dx * 0.09);
+  for (let i = 0; i < ROWS; i++) {
+    for (let j = 0; j < i + 3; j++) {
+      const x = cx + (j - (i + 2) / 2) * dx, y = top + i * dy;
+      const f = P.flashes.get(`${i}:${j}`);
+      const lit = f && now - f < 160;
+      ctx.fillStyle = lit ? '#b8ff2c' : '#3a4556';
+      ctx.beginPath(); ctx.arc(x, y, lit ? pr * 1.5 : pr, 0, Math.PI * 2); ctx.fill();
+    }
+  }
   paintRings(ctx, dx, now);
   const br = Math.max(4, dx * 0.2);
   P.balls = P.balls.filter((b) => !b.gone);
   for (const b of P.balls) {
-    const t = rowsIn(b, now);
+    const t = (now - b.t0) / b.step;
     const i = Math.min(Math.floor(t), ROWS);
     const k = b.path.slice(0, i).reduce((s, x) => s + x, 0);
     let x, y;
@@ -118,7 +70,6 @@ function draw(now) {
       x = cx + (k - ROWS / 2) * dx; y = top + (ROWS - 0.5) * dy + dy * 0.6;
       if (!b.landed && !b.failed) land(b);
     } else {
-      if (b.slow && !b.zoomed && t >= ROWS - SLOW_ROWS) { b.zoomed = true; zoomTo(b); }
       const f = t - i;
       const x0 = cx + (k - i / 2) * dx;
       const x1 = x0 + (b.path[i] ? dx / 2 : -dx / 2);
@@ -132,13 +83,8 @@ function draw(now) {
       }
     }
     trail(ctx, b, x, y, br);
-    // A cyan ball with a soft shadow under it, no glow.
-    ctx.fillStyle = 'rgba(0,0,0,.45)';
-    ctx.beginPath(); ctx.arc(x + br * 0.15, y + br * 0.45, br, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#5ff0ff';
-    ctx.beginPath(); ctx.arc(x, y, br, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,.55)';
-    ctx.beginPath(); ctx.arc(x - br * 0.32, y - br * 0.34, br * 0.34, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowColor = '#b8ff2c'; ctx.shadowBlur = 10; ctx.fillStyle = '#f4ffe0';
+    ctx.beginPath(); ctx.arc(x, y, br, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
   }
   next();
 }
@@ -154,25 +100,14 @@ function kick() { if (!P.raf) P.raf = requestAnimationFrame(draw); }
 function land(b) {
   b.landed = true;
   setTimeout(() => { b.gone = true; }, 250);
-  if (b.zoomed) unzoom();
   const el = P.slotEls[b.res.slot];
-  if (el) { el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 180); }
+  if (el) { el.classList.add('flash'); el.style.outline = '2px solid #f4f7fb'; setTimeout(() => { el.classList.remove('flash'); el.style.outline = 'none'; }, 380); }
+  if (navigator.vibrate) navigator.vibrate(b.res.kind === 'big' ? [20, 40, 20] : 10);
   hide(b, b.saved ? 0 : b.stake);
   P.hits.unshift({ m: b.res.mult, kind: b.res.kind, near: b.res.nearMiss });
   P.hits = P.hits.slice(0, 12);
   landed(b, el);
-  breather();
   changed('plinko');
-}
-
-/** Once the balance first dips under zero, one quiet word. Said again only after it climbs back. */
-function breather() {
-  const w = liveWallet();
-  if (!w) return;
-  if (w.b >= 0) { P.low = false; return; }
-  if (P.low) return;
-  P.low = true;
-  toast(`Down to ${signedT(Math.round(w.b))}. Take a breather.`, null, 3600, 'calm');
 }
 
 function dropBall() {
@@ -181,19 +116,14 @@ function dropBall() {
   if (P.balls.filter((b) => !b.landed).length >= MAX_BALLS) return;
   if (!w || stake > maxStake(w)) { toast('Not enough balance for that drop.'); return; }
   const res = drop(stake);
-  const b = { path: res.path, res, stake, t0: performance.now(), step: 95, hit: {}, h: 0, slow: res.mult >= 6 && !reduced() };
+  const b = { path: res.path, res, stake, t0: performance.now(), step: 95, hit: {}, h: 0 };
   P.balls.push(b);
   hide(b, stake); // the stake leaves right away
   // Save the result now, so closing the app mid-drop changes nothing. The balance shows it on landing.
   db().plinko(stake, res.payout)
     .then(() => { b.saved = true; hide(b, b.landed ? 0 : res.payout); })
-    .catch(() => { b.failed = b.gone = true; hide(b, 0); if (b.zoomed) unzoom(); toast('That drop did not go through. Check your connection.'); });
+    .catch(() => { b.failed = b.gone = true; hide(b, 0); toast('That drop did not go through. Check your connection.'); });
   kick();
-}
-
-function hitChip(x) {
-  const cls = x.m >= 3 ? 'h' : x.kind === 'ldw' || x.kind === 'win' ? 'w' : '';
-  return h('span.hit.num', { class: cls }, `${x.m}x`);
 }
 
 function plinkoCard() {
@@ -202,7 +132,7 @@ function plinkoCard() {
     P.ctx = P.canvas.getContext?.('2d') || null;
     globalThis.addEventListener?.('resize', () => { size(); kick(); });
   }
-  P.slotEls = MULTS.map((m) => h('div.slot', { class: slotClass(m) }, `${m}x`));
+  P.slotEls = MULTS.map((m) => h('div.slot', { class: m >= 3 ? 'hot' : '', style: { background: slotColor(m), color: m >= 3 ? '#0a1002' : m > 1 ? '#e6ffb8' : '#8b97ab' } }, `${m}x`));
   const last = P.hits[0];
   const st = S.me?.stats || {};
   const net = (st.plinkoReturned || 0) - (st.plinkoStaked || 0);
@@ -211,17 +141,15 @@ function plinkoCard() {
     h('div.pstats',
       h('div', h('div.k', 'Drops'), h('div.v.num', String(st.drops || 0))),
       h('div', h('div.k', 'Net'), h('div.v.num', { class: net >= 0 ? 'pos' : 'neg' }, signedT(net))),
-      h('div', h('div.k', 'Top hit'), h('div.v.num', best ? `${best}x` : '–'))),
-    h('div.bwrap', P.canvas),
+      h('div', h('div.k', 'Best now'), h('div.v.num.gold', best ? `${best}x` : '–'))),
+    P.canvas,
     h('div.slots', P.slotEls),
-    h('div.row',
-      h('div.hits.sp', P.hits.map(hitChip)),
+    h('div.row', { style: { marginTop: '8px' } },
+      h('div.hits.sp', P.hits.map((x) => h('span.hit', { style: { background: x.m >= 3 ? slotColor(x.m) : x.kind === 'ldw' || x.kind === 'win' ? 'rgba(184,255,44,0.12)' : 'var(--s2)', color: x.m >= 3 ? '#0a1002' : x.kind === 'ldw' || x.kind === 'win' ? 'var(--volt)' : 'var(--tx3)' } }, `${x.m}x`))),
       last?.kind === 'ldw' ? info('ldw') : last?.near ? info('sixNext') : null),
     note(last?.kind === 'ldw' ? 'ldw' : 'sixNext'),
-    h('div.tray',
-      h('div.kick', 'Per drop'),
-      h('div.chips', STAKES.map((s) => h(`button.chipb${P.stake === s ? '.on' : ''}`, { onclick: () => { P.stake = s; changed('plinko'); } }, `${s} T`, h('span.t', hours(s))))),
-      h('button.btn', { onclick: dropBall }, `Drop · ${T(P.stake)}`)));
+    h('div.chips', { style: { margin: '6px 0 10px' } }, STAKES.map((s) => h(`button.chipb${P.stake === s ? '.on' : ''}`, { onclick: () => { P.stake = s; changed('plinko'); } }, `${s} T`, h('span.t', hours(s))))),
+    h('button.btn', { onclick: dropBall }, `Drop · ${T(P.stake)}`));
   queueMicrotask(() => { size(); draw(performance.now()); });  // draw() keeps a single loop via next()
   return node;
 }

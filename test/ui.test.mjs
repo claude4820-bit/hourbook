@@ -94,13 +94,8 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   assert.equal(segs[0].style.width, '100%', '20 T is 2 hours 30 minutes at 8 T an hour: two hours full');
   assert.equal(segs[1].style.width, '100%');
   assert.equal(segs[2].style.width, '50%', 'and half of the third');
-  assert.match($('.sheet .paysback').textContent, /T$/, 'what it pays back');
-  await click(byText('.sheet button.btn', 'Stamp ticket'));
+  await click(byText('.sheet button.btn', 'Place bet'));
   await sleep(400);
-  assert.ok($('.sheet .stamp'), 'the ticket gets its stamp');
-  assert.match($('.sheet').textContent, /Ticket HB-\d{4}-\d{2} is in/);
-  await click(byText('.sheet button.btn', 'Back to Today'));
-  assert.equal($('.sheet'), null, 'stamped ticket closes');
   assert.equal(S.bets.filter((b) => b.status === 'open').length, openBefore + 1, 'bet placed');
   assert.ok(S.ledger.some((e) => e.kind === 'bet' && e.delta === -20), 'stake taken');
   assert.ok(S.bets[0].dart, 'Dart made a pick too');
@@ -174,7 +169,7 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   const { changed } = await import('../js/ui/state.js');
   changed('bets');
   await sleep(120);
-  assert.match($('.toast.calm')?.textContent || '', /didn't land/, 'a loss is a quiet note');
+  assert.match($('.toast.calm')?.textContent || '', /didn't land this time/, 'a loss is a quiet note');
   assert.equal($('.toast.win'), null);
 
   assert.deepEqual(errors.map(String), []);

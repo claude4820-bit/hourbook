@@ -2,25 +2,22 @@
 import config from './config.js';
 import { h, mount, icon } from './ui/dom.js';
 import { S, setStore, db, onRender, changed, tz, liveWallet, toast, getToasts, dropToast } from './ui/state.js';
-import { todayView, todaysGames } from './ui/today.js';
-import { slipView, slipBar, stampedView } from './ui/slip.js';
-import { betsView, heartTick } from './ui/bets.js';
+import { todayView } from './ui/today.js';
+import { slipView, slipBar } from './ui/slip.js';
+import { betsView } from './ui/bets.js';
 import { playView } from './ui/play.js';
 import { walletView, payTick } from './ui/wallet.js';
 import { keptView } from './ui/kept.js';
 import { introView, maybeIntro } from './ui/intro.js';
-import { roll } from './ui/fx.js';
-import { inkCheck } from './ui/ink.js';
-import { sfx, buzz, HAPTIC } from './ui/sound.js';
+import { orbs, confetti, flash } from './ui/fx.js';
 import { peerPayload } from './ui/days.js';
 import { syncNav, sheetDrag } from './ui/motion.js';
-import { payRate, steady, PAY_WEEKDAY, PAY_WEEKEND, T_MINUTES } from './core/wallet.js';
-import { startOfLocalDay, nextLocalMidnight, localDateKey, localParts, HOUR } from './core/time.js';
-import { T, tNum, hours } from './ui/format.js';
+import { payRate, steady } from './core/wallet.js';
+import { startOfLocalDay, nextLocalMidnight, localDateKey, HOUR } from './core/time.js';
+import { T, T1, hours } from './ui/format.js';
 
 const ET = 'America/New_York';
 const TABS = [['today', 'Today'], ['play', 'Play'], ['bets', 'My Bets'], ['wallet', 'Wallet'], ['kept', 'Kept it']];
-const TITLES = { today: 'Today', play: 'Play', bets: 'My Bets', wallet: 'Wallet', kept: 'Kept it' };
 const WELCOME_KEY = 'hourbook-welcome-v1';
 const root = document.getElementById('app');
 
@@ -32,6 +29,7 @@ async function boot() {
   let store;
   // ?demo opens the local demo (made-up games, nothing saved online), even on the real site.
   const demo = /[?&]demo\b/.test(globalThis.location?.search || '');
+  document.body.prepend(orbs());
   if (config?.firebase?.apiKey && !demo) {
     const { createFirebaseStore } = await import('./data/firebase.js');
     store = createFirebaseStore(config.firebase);
@@ -41,15 +39,9 @@ async function boot() {
     S.demo = true;
   }
   setStore(store);
-  S.refreshFeed = () => watchDay(true);
   onRender(render);
   store.start(S, changed);
   setInterval(tick, 1000);
-  // The board: placeholders until the first games arrive, or 12 seconds at most.
-  setTimeout(() => { if (!S.ui.gamesIn) { S.ui.gamesIn = true; changed('ui'); } }, 12e3);
-  S.ui.offline = globalThis.navigator?.onLine === false;
-  globalThis.addEventListener?.('offline', () => { S.ui.offline = true; changed('ui'); });
-  globalThis.addEventListener?.('online', () => { S.ui.offline = false; watchDay(true); changed('ui'); });
   setInterval(slowTick, 30e3);
   document.addEventListener('visibilitychange', onVisibility);
   document.addEventListener('input', (e) => { if (e.target?.dataset) e.target.dataset.dirty = '1'; }, true);
@@ -117,8 +109,8 @@ function welcomeView() {
     S.ui.sheet = null; changed('sheet');
   };
   const rows = [
-    ['Your pay is in T', `${PAY_WEEKDAY} T an hour on weekdays and ${PAY_WEEKEND} T on weekends, even while the app is closed.`],
-    [`1 T is ${String(T_MINUTES).replace('.5', '½')} minutes`, `So ${PAY_WEEKDAY} T is an hour of work, and a 60 T bet is ${hours(60)}.`],
+    ['Your pay is in T', '8 T an hour on weekdays and 16 T on weekends, even while the app is closed.'],
+    ['1 T is 7½ minutes', 'So 8 T is an hour of work, and a 60 T bet is 7½ hours.'],
     ['Saving grows', 'Whatever you keep earns 5% a week.'],
     ['You can borrow', `Down to −1,800 T. Below zero it grows 3% a day until your pay clears it.`],
     ['Today\'s games', 'Every game is open until it starts. Plinko and 1v1s with Ram are under Play.'],
@@ -142,17 +134,13 @@ function cheerWins() {
     if (first || was !== 'open' || b.status === 'open') continue;
     const title = b.title || 'Your bet';
     if (b.status === 'won') {
-      sfx.win();
-      buzz(HAPTIC.win);
-      toast(b.dec >= 3 ? `Called that one early. ${title} paid ${T(b.payout)}.` : `Clean call. ${title} paid ${T(b.payout)}.`, null, 4200, 'win');
+      confetti();
+      toast(`Winner. ${title} paid ${T(b.payout)}.`, null, 4200, 'win');
     } else if (b.status === 'lost') {
-      // Quiet and plain: no sound, no buzz, no shake.
-      const settled = S.bets.filter((x) => x.status !== 'open').sort((x, y) => (y.settledAt || 0) - (x.settledAt || 0));
-      let cold = 0;
-      for (const x of settled) { if (x.status !== 'lost') break; cold += 1; }
-      toast(cold >= 3 ? 'Cold night on the board. Your pay keeps coming in.' : `${title} didn't land. Shake it off.`, null, 3600, 'calm');
+      // Quiet and plain: no sound, no shake, no red.
+      toast(`${title} didn't land this time.`, null, 3600, 'calm');
     } else {
-      toast(`Call it even. Your ${T(b.payout)} is back.`, null, 3600, 'calm');
+      toast(`${title}: your ${T(b.payout)} came back.`, null, 3600, 'calm');
     }
   }
 }
@@ -205,8 +193,8 @@ function rollUp(from) {
     const to = liveWallet()?.b ?? from;
     const k = Math.min(1, (t - t0) / ms);
     const e = 1 - (1 - k) ** 3;
-    const node = document.querySelector('#hb-bal .n');
-    if (node) { node.textContent = tNum(from + (to - from) * e); node.dataset.v = node.textContent; shownBal = node.textContent; }
+    const node = document.getElementById('hb-bal');
+    if (node) node.textContent = T1(from + (to - from) * e);
     if (k < 1) requestAnimationFrame(step); else rolling = 0;
   };
   requestAnimationFrame(step);
@@ -223,31 +211,25 @@ function checkIn(now) {
 
 // ---------- ticks ----------
 
-let shownBal = null;
-
-/** The balance in the top bar and on the time card, rolled digit by digit. */
-function syncBal(w) {
-  if (!w) return;
-  const text = tNum(w.b);
-  const top = document.querySelector('#hb-bal .n');
-  if (top && !rolling) {
-    roll(top, text);
-    top.closest('.bal')?.classList.toggle('neg', w.b < 0);
-    shownBal = text;
-  }
-  const hero = document.querySelector('#hero-bal .n');
-  if (hero) { roll(hero, text); hero.parentElement.classList.toggle('neg', w.b < 0); }
-}
+let shownB = null;
 
 function tick() {
   if (S.auth !== 'in' || !S.me?.wallet) return;
   const now = Date.now();
   const w = liveWallet();
-  syncBal(w);
+  const bal = document.getElementById('hb-bal');
+  if (bal && !rolling) {
+    bal.textContent = T1(w.b);
+    bal.parentElement.classList.toggle('neg', w.b < 0);
+    // A bet, a drop or a payout moves the balance by more than pay does in a second.
+    if (shownB != null && Math.abs(w.b - shownB) > 1.5) flash(bal.parentElement, w.b > shownB ? 'up' : 'down');
+  }
+  shownB = w.b;
   const rate = document.getElementById('hb-rate');
-  if (rate) rate.textContent = `Earning ${payRate(now, tz())} T an hour`;
+  if (rate) rate.textContent = `+${payRate(now, tz())} T/HR`;
+  const hero = document.getElementById('hero-bal');
+  if (hero) hero.textContent = T1(w.b);
   payTick(S.me, w, now);
-  heartTick(now);
   checkIn(now);
 }
 
@@ -260,18 +242,10 @@ function slowTick() {
 
 // ---------- rendering ----------
 
-function wordmark() {
-  return h('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px' } }, h('h1', 'HOUR', h('b', 'BOOK')), h('div.rule'));
-}
-
-function bootScreen() {
-  return h('div.boot', h('h1', 'HOURBOOK'), h('div.base', h('i')), h('p', 'Setting the board.'));
-}
-
 function gate() {
   const a = S.auth;
-  const brand = wordmark();
-  if (a === 'loading' || a === 'checking') return bootScreen();
+  const brand = h('div', { style: { display: 'flex', flexDirection: 'column', gap: '14px' } }, h('span.mark', icon('mark')), h('h1', 'HOUR', h('span', 'BOOK')));
+  if (a === 'loading' || a === 'checking') return h('div.gate', brand, h('p', 'Loading…'));
   if (a === 'denied') {
     return h('div.gate', brand,
       h('p', `${S.email || 'This account'} isn't on the list yet.`),
@@ -285,8 +259,7 @@ function gate() {
       h('button.btn', { onclick: () => location.reload() }, 'Try again'));
   }
   return h('div.gate', brand,
-    h('p.tagl', 'Your time. On the board.'),
-    h('p', 'Your pay comes in T, earned by the hour. Every game on today\'s board is fair game.'),
+    h('p', 'Bet the clock. Your pay comes in T, earned by the hour, and every game on today\'s board is fair game.'),
     h('button.btn', {
       onclick: (e) => {
         e.currentTarget.disabled = true;
@@ -299,40 +272,18 @@ function gate() {
     }, 'Sign in with Google'));
 }
 
-/** The line under the screen's name. */
-function subline(now) {
-  switch (S.ui.tab) {
-    case 'wallet': return h('span', { id: 'hb-rate' }, `Earning ${payRate(now, tz())} T an hour`);
-    case 'bets': {
-      const n = S.bets.filter((b) => b.status === 'open').length;
-      return h('span', n ? `${n} ticket${n === 1 ? '' : 's'} out` : 'No tickets out');
-    }
-    case 'play': return h('span', 'Plinko and 1v1s');
-    case 'kept': return h('span', 'Off the board, all yours');
-    default: {
-      const hr = localParts(now, tz()).h;
-      const games = todaysGames(now).filter((g) => g.status !== 'final');
-      if (S.ui.gamesIn && !games.length) return h('span', 'Quiet night.');
-      if (hr >= 17 && games.some((g) => g.sport === 'ufc' || g.sport === 'boxing')) return h('span', 'Fight night.');
-      return h('span', hr < 12 ? 'Early board.' : hr < 17 ? 'Afternoon board.' : hr < 21 ? 'Prime time.' : 'Late slate.');
-    }
-  }
-}
-
 function header() {
   const w = liveWallet();
   const now = Date.now();
-  // Start from what was on screen, so the next tick rolls the digits that changed.
-  const shown = shownBal ?? (w ? tNum(w.b) : '…');
-  const n = h('span.n', shown);
-  n.dataset.v = shown;
   return h('header.top',
-    h('div.ttl',
-      h('h1.scr', TITLES[S.ui.tab] || 'Today'),
-      h('div.subl', subline(now), S.demo ? h('span.demo', 'DEMO') : null)),
+    h('div.brand',
+      h('span.mark', icon('mark')),
+      h('div', h('div.wordmark', 'HOUR', h('b', 'BOOK')),
+        h('div.rate', h('span.pulse'), h('span', { id: 'hb-rate' }, `+${payRate(now, tz())} T/HR`), S.demo ? h('span.demo', 'DEMO') : null))),
+    h('div.sp'),
     h('button.replay', { 'aria-label': 'Replay your daily pulse', onclick: () => { S.ui.intro = true; changed('intro'); } }, icon('pulse')),
-    h('button.bal', { class: w && w.b < 0 ? 'neg' : '', 'aria-label': 'Balance, open Wallet', onclick: () => go('wallet') },
-      h('span.v.num', { id: 'hb-bal' }, n, h('span.u', 'T'))));
+    h('button.bal', { class: w && w.b < 0 ? 'neg' : '', onclick: () => go('wallet') },
+      h('span.v.num', { id: 'hb-bal' }, w ? T1(w.b) : '…')));
 }
 
 function nav() {
@@ -366,18 +317,16 @@ function sheetView(entering = false) {
   const kind = S.ui.sheet;
   if (!kind) return [];
   if (kind === 'slip' && !S.ui.slip.length) { S.ui.sheet = null; return []; }
-  if (kind === 'stamped' && !S.ui.stamped) { S.ui.sheet = null; return []; }
   const close = () => {
     if (kind === 'welcome') { try { localStorage.setItem(WELCOME_KEY, '1'); } catch { /* ignore */ } }
-    S.ui.sheet = null; S.ui.stamped = null; changed('sheet');
+    S.ui.sheet = null; changed('sheet');
   };
   const enter = entering ? 'enter' : '';
-  const body = kind === 'welcome' ? welcomeView() : kind === 'stamped' ? stampedView() : slipView();
-  return [h('div.scrim', { class: enter, onclick: close }), h('div.sheet', { class: enter }, body)];
+  return [h('div.scrim', { class: enter, onclick: close }), h('div.sheet', { class: enter }, kind === 'welcome' ? welcomeView() : slipView())];
 }
 
 function toastsView() {
-  return getToasts().map((t) => h('div.toast', { class: t.kind || '' }, t.kind === 'win' ? inkCheck(!t.drawn && (t.drawn = true)) : null, h('span', t.text),
+  return getToasts().map((t) => h('div.toast', { class: t.kind || '' }, h('span', t.text),
     t.action ? h('button', { onclick: () => { dropToast(t); t.action.run?.(); } }, t.action.label) : null));
 }
 
@@ -411,13 +360,12 @@ function restoreInputs(snap) {
 }
 
 function render(keys) {
-  if (keys.has('games')) S.ui.gamesIn = true;
   if (S.auth !== 'in') {
     shell = null;
     mount(root, gate(), h('div.toasts', toastsView()));
     return;
   }
-  if (!S.me?.wallet) { shell = null; mount(root, bootScreen()); return; }
+  if (!S.me?.wallet) { shell = null; mount(root, h('div.gate', h('p', 'Loading your wallet…'))); return; }
 
   watchDay();
   maybeAway();
@@ -440,7 +388,6 @@ function render(keys) {
   if (only('intro')) return;
   if (!only('sheet', 'toast', 'tips', 'intro')) {
     mount(shell.top, header());
-    syncBal(liveWallet());
     mount(shell.main, mainView());
     mount(shell.nav, nav());
     syncNav(shell.nav, shell.main);
@@ -450,8 +397,7 @@ function render(keys) {
   mount(shell.slip, slipBar());
   // The slip redraws only for its own changes, so typing a stake is never interrupted.
   if (keys.has('all') || keys.has('sheet') || keys.has('slip') || keys.has('tips') || S.ui.sheet !== shell.sheetKind) {
-    // Slides up only when a sheet opens over nothing (the slip turning into its stamp doesn't).
-    const entering = !!S.ui.sheet && !shell.sheetKind;
+    const entering = !!S.ui.sheet && S.ui.sheet !== shell.sheetKind;
     mount(shell.sheet, sheetView(entering));
     sheetDrag(shell.sheet);
     shell.sheetKind = S.ui.sheet;
@@ -463,5 +409,5 @@ function render(keys) {
 
 boot().catch((e) => {
   console.error(e);
-  mount(root, h('div.gate', wordmark(), h('p', 'The app couldn\'t start. Reload to try again.'), h('p.dim', String(e.message || e))));
+  mount(root, h('div.gate', h('h1', 'HOURBOOK'), h('p', 'The app couldn\'t start. Reload to try again.'), h('p.dim', String(e.message || e))));
 });

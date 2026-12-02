@@ -2,7 +2,7 @@
 import { h } from './dom.js';
 import { accrue, newWallet } from '../core/wallet.js';
 import { DAY } from '../core/time.js';
-import { T, clock, dayLabel } from './format.js';
+import { T1, clock, dayLabel } from './format.js';
 import { scrub, muted, sep, val } from './scrub.js';
 
 /** Sample the real balance from ledger points (each holds the balance right after it).
@@ -51,8 +51,8 @@ export function chart(data, { height = 180, tz } = {}) {
     if (d.steady != null) dots.push({ y: y(d.steady), color: '#8b97ab' });
     if (d.you != null) dots.push({ y: y(d.you), color: '#b8ff2c' });
     const tip = [muted(`${dayLabel(d.t, tz)} ${clock(d.t, tz)}`)];
-    if (d.you != null) tip.push(sep(), muted('You '), val(T(d.you), '#b8ff2c'));
-    if (d.steady != null) tip.push(sep(), muted('Steady '), val(T(d.steady)));
+    if (d.you != null) tip.push(sep(), muted('You '), val(T1(d.you), '#b8ff2c'));
+    if (d.steady != null) tip.push(sep(), muted('Steady '), val(T1(d.steady)));
     return { x: PAD.l + (plot * i) / (data.length - 1), dots, tip };
   });
   return box;
@@ -115,8 +115,8 @@ function paint(c, data) {
   g.addColorStop(0, 'rgba(184,255,44,0.22)'); g.addColorStop(1, 'rgba(184,255,44,0)');
   ctx.fillStyle = g; ctx.fill();
   const lv = data[last].you;
-  ctx.fillStyle = '#b8ff2c';
-  ctx.beginPath(); ctx.arc(x(last), y(lv), 4, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowColor = '#b8ff2c'; ctx.shadowBlur = 12; ctx.fillStyle = '#b8ff2c';
+  ctx.beginPath(); ctx.arc(x(last), y(lv), 4, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
 }
 
 export const RANGES = { week: 7 * DAY, month: 30 * DAY };
