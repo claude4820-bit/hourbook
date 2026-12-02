@@ -83,7 +83,7 @@ function paint(c, data) {
   const { lo, hi } = rg;
   const x = (i) => pad.l + ((W - pad.l - pad.r) * i) / (data.length - 1);
   const y = (v) => pad.t + (H - pad.t - pad.b) * (1 - (v - lo) / (hi - lo));
-  ctx.font = '600 10.5px ui-monospace, "Roboto Mono", monospace';
+  ctx.font = '500 10.5px "IBM Plex Sans", system-ui, sans-serif';
   ctx.lineWidth = 1;
   for (const v of [lo + (hi - lo) * 0.1, (lo + hi) / 2, hi - (hi - lo) * 0.1]) {
     const yy = Math.round(y(v)) + 0.5;

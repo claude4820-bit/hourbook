@@ -498,7 +498,7 @@ canvas.board.zoom { transform: scale(1.09); transition: transform .32s cubic-bez
 .slot { font: 700 11.5px/1 var(--disp); text-align: center; padding: 7px 0; border-radius: 4px; background: #262b33; color: var(--tx2); border: 1px solid transparent; transform-origin: 50% 100%; transition: transform .09s var(--tap); }
 .slot.low { background: rgba(201, 122, 126, .08); color: rgba(201, 122, 126, .85); }
 .slot.hot { background: var(--well); border-color: rgba(184, 255, 44, .7); color: var(--tx); }
-.slot.top { border-color: var(--volt); color: var(--volt); }
+.slot.edge { border-color: var(--volt); color: var(--volt); }
 .slot.flash { transform: scaleY(.86); }
 .hits { display: flex; gap: 6px; overflow: hidden; height: 26px; margin: 10px 0 8px; }
 .hit { font: 700 13px/1 var(--disp); padding: 6px 7px; border-radius: 3px; background: var(--well); color: var(--tx3); white-space: nowrap; }

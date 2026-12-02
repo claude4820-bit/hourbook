@@ -28,7 +28,7 @@ function rowsIn(b, now) {
 function hide(b, v) { S.hidden = (S.hidden || 0) + v - (b.h || 0); b.h = v; changed('me'); }
 
 function slotClass(m) {
-  if (m >= 16) return 'hot top';
+  if (m >= 16) return 'hot edge';
   if (m >= 3) return 'hot';
   return m < 1 ? 'low' : '';
 }

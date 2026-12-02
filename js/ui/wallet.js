@@ -5,7 +5,7 @@ import { steady, payRate, CREDIT_LIMIT } from '../core/wallet.js';
 import { houseTake } from '../core/recap.js';
 import { records, bounceBack } from '../core/dart.js';
 import { startOfLocalWeek, localParts, DAY } from '../core/time.js';
-import { T, tNum, signedT, hours, money, dayLabel, clock } from './format.js';
+import { T, tNum, signedT, span, money, dayLabel, clock } from './format.js';
 import { series, chart, RANGES } from './chart.js';
 import { info, note } from './tips.js';
 import { tilt } from './motion.js';
@@ -131,7 +131,7 @@ function weekBox(me) {
     ['Staked · back', `${Math.round(staked).toLocaleString('en-US')} · ${Math.round(back).toLocaleString('en-US')}`],
     ['Plinko', drops ? `${drops} drops · ${signedT(plNet)}` : '–'],
     ['1v1s', duels.length ? `${dw}-${duels.length - dw}` : '–'],
-    ['Pay this week', `${T(earned)} · ${hours(earned)}`],
+    ['Pay this week', `${T(earned)} · ${span(now - Math.max(ws, me.createdAt || ws))}`],
   ];
   if (bb.n >= 4 && bb.afterLoss && bb.afterWin) rows.push([h('span', 'Next bet after a loss', info('bounce')), `${bb.afterLoss.toFixed(1)}x · after a win ${bb.afterWin.toFixed(1)}x`]);
   return h('div.card',
@@ -251,7 +251,7 @@ export function walletView() {
     chartCard(me, S.ledger),
     h('div.sec', h('span', 'The ledger')),
     h('div.card', h('div.ledger',
-      row('Earned', `${hours(w.earned)} of pay`, T(w.earned)),
+      row('Earned', me.createdAt ? `${span(Date.now() - me.createdAt)} of pay` : 'Your pay so far', T(w.earned)),
       row('Savings interest', '5% a week', signedT(w.saveInt), w.saveInt > 0.5 ? 'pos' : ''),
       row('Debt interest', '3% a day below zero', w.debtInt ? `−${Math.round(w.debtInt).toLocaleString('en-US')} T` : '0 T', w.debtInt ? 'neg' : ''),
       row('House take', 'Bets and Plinko', T(houseNow(me.stats, S.bets)), '', 'house')),

@@ -16,6 +16,14 @@ export const signedT = (x) => { const r = Math.round(Number(x) || 0); return `${
 export const money = (x) => `$${nf0.format(Math.round(x))}`;
 export const n0 = (x) => nf0.format(Math.round(x));
 export const hours = tToHours;
+/** A stretch of time as hours and minutes, like 97h 1m. Pay runs every hour, so this is
+ *  also the hours of pay in that stretch, whatever the rate was then. */
+export function span(ms) {
+  const mins = Math.max(0, Math.round(ms / 60000));
+  const h = Math.floor(mins / 60), m = mins % 60;
+  if (h === 0) return `${m}m`;
+  return m ? `${h}h ${m}m` : `${h}h`;
+}
 export const price = fmtAmerican;
 export const mult = (d) => `${nf2.format(d)}x`;
 
