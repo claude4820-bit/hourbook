@@ -83,6 +83,8 @@ export function build(env = process.env) {
     const out = src.replace(/(\bfrom\s*|\bimport\s*\(\s*)(['"])(\.{1,2}\/[^'"]+?\.js)\2/g, `$1$2$3?v=${v}$2`);
     if (out !== src) writeFileSync(f, out);
   }
+  // The app reads this to notice that a newer version is live.
+  writeFileSync(join(OUT, 'version.json'), JSON.stringify({ v }) + '\n');
   writeFileSync(join(OUT, '.nojekyll'), '');
   return { mode: cfg ? 'firebase' : 'demo', project: cfg?.projectId || null };
 }
