@@ -1,0 +1,27 @@
+name: setup-check
+# Checks the secrets, Firebase and the data sources without changing anything.
+# Runs on pull requests and by hand from the Actions tab (Run workflow).
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        working-directory: feed
+        run: npm install --no-audit --no-fund
+      - name: Check setup
+        run: node feed/check.mjs
+        env:
+          FIREBASE_CONFIG: ${{ secrets.FIREBASE_CONFIG || secrets.FIREBASE }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+          PLAYERS: ${{ secrets.PLAYERS }}
