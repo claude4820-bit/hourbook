@@ -12,6 +12,7 @@ import { introView, maybeIntro } from './ui/intro.js';
 import { orbs, confetti, flash } from './ui/fx.js';
 import { peerPayload } from './ui/days.js';
 import { syncNav, sheetDrag } from './ui/motion.js';
+import { startUpdates } from './ui/update.js';
 import { payRate, steady } from './core/wallet.js';
 import { startOfLocalDay, nextLocalMidnight, localDateKey, HOUR } from './core/time.js';
 import { T, T1, hours } from './ui/format.js';
@@ -45,7 +46,15 @@ async function boot() {
   setInterval(slowTick, 30e3);
   document.addEventListener('visibilitychange', onVisibility);
   document.addEventListener('input', (e) => { if (e.target?.dataset) e.target.dataset.dirty = '1'; }, true);
+  startUpdates({ isBusy });
   changed('auth');
+}
+
+/** Something the player is in the middle of, which a reload would throw away or interrupt. */
+function isBusy() {
+  const a = document.activeElement;
+  const typing = !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
+  return !!(S.ui.sheet || S.ui.slip.length || S.hidden || S.ui.intro || typing);
 }
 
 // ---------- watching games, Free 5, duels ----------
