@@ -8,7 +8,7 @@ import { initializeApp, cert } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { getSecurityRules } from 'firebase-admin/security-rules';
 import { parseTeamScoreboard, parseUfcScoreboard, scoreboardUrl } from './espn.mjs';
-import { FIGHT_KEYS, oddsUrl, attachFightOdds, boxingGames } from './oddsapi.mjs';
+import { FIGHT_KEYS, oddsUrl, eventsUrl, shouldBuy, attachFightOdds, boxingGames } from './oddsapi.mjs';
 import { planSettle, gameIdsOf, pickFree5 } from './settlejob.mjs';
 import { applyDelta } from '../js/core/wallet.js';
 import { localParts, startOfLocalDay, nextLocalMidnight, localDateKey, DAY, HOUR } from '../js/core/time.js';
@@ -90,20 +90,34 @@ async function fetchEspn() {
   return [...byId.values()];
 }
 
-/** Buy fight lines sparingly: every 6h, or every 2h when a fight starts within 12h. */
+/**
+ * Buy fight lines sparingly (1 credit per call). The free /events list, read hourly, says when
+ * the next fight is; shouldBuy() spends only when one is within 36 hours and paces the month.
+ */
 async function fightOdds(meta) {
   const key = env('ODDS_API_KEY', false);
   const out = { ufc: meta.odds_ufc?.events || [], boxing: meta.odds_boxing?.events || [] };
   if (!key) return { out, updates: {} };
   const updates = {};
+  const day = new Date(now).toISOString().slice(0, 10);
+  let spent = meta.oddsSpent?.day === day ? meta.oddsSpent.n : 0;
+  let remaining = Number(meta.oddsRemaining ?? 500);
   for (const [sport, sk] of Object.entries(FIGHT_KEYS)) {
+    let sched = meta[`events_${sport}`];
+    if (!sched || now - (sched.at || 0) >= HOUR) {
+      const { json } = await getJson(eventsUrl(sk, key), 1);
+      if (Array.isArray(json)) {
+        const times = json.map((e) => Date.parse(e.commence_time)).filter((t) => t > now - 6 * HOUR && t < now + 3 * DAY).sort((x, y) => x - y);
+        sched = { at: now, times };
+        updates[`events_${sport}`] = sched;
+      }
+    }
+    const next = (sched?.times || []).find((t) => t > now);
     const cached = meta[`odds_${sport}`] || {};
-    const soon = (cached.events || []).some((e) => { const t = Date.parse(e.commence_time); return t > now && t - now < 12 * HOUR; });
-    const age = now - (cached.at || 0);
-    const lowCredits = Number(meta.oddsRemaining ?? 500) < 40;
-    if (lowCredits || age < (soon ? 2 : 6) * HOUR) continue;
+    if (!shouldBuy({ sport, now, next, lastBuy: cached.at || 0, spent, remaining })) continue;
     const { json, headers } = await getJson(oddsUrl(sk, key), 1);
     if (!Array.isArray(json)) continue;
+    spent++;
     const slim = json.filter((e) => Date.parse(e.commence_time) < now + 3 * DAY).map((e) => ({
       id: e.id, commence_time: e.commence_time, home_team: e.home_team, away_team: e.away_team,
       bookmakers: (e.bookmakers || []).slice(0, 3).map((b) => ({ key: b.key, markets: (b.markets || []).filter((m) => m.key === 'h2h') })),
@@ -111,8 +125,10 @@ async function fightOdds(meta) {
     out[sport] = slim;
     updates[`odds_${sport}`] = { at: now, events: slim };
     const rem = headers?.get('x-requests-remaining');
-    if (rem != null) updates.oddsRemaining = Number(rem);
-    log('odds', sport, slim.length, 'events, credits left', rem);
+    remaining = rem != null ? Number(rem) : remaining - 1;
+    updates.oddsRemaining = remaining;
+    updates.oddsSpent = { day, n: spent };
+    log('odds', sport, slim.length, 'events, cost', headers?.get('x-requests-last') ?? '?', 'credits left', remaining);
   }
   return { out, updates };
 }

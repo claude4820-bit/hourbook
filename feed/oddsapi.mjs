@@ -1,11 +1,35 @@
 // The Odds API (fight winner lines only). One credit per sport per /odds call;
 // /events is free, so we only buy odds when a fight is coming up.
+// NFL and NBA lines come from ESPN and cost nothing.
 export const FIGHT_KEYS = { ufc: 'mma_mixed_martial_arts', boxing: 'boxing_boxing' };
 const BASE = 'https://api.the-odds-api.com/v4/sports';
 
 export function eventsUrl(key, apiKey) { return `${BASE}/${key}/events?apiKey=${encodeURIComponent(apiKey)}`; }
 export function oddsUrl(key, apiKey) {
   return `${BASE}/${key}/odds?apiKey=${encodeURIComponent(apiKey)}&regions=us&markets=h2h&oddsFormat=american&bookmakers=draftkings,fanduel,betmgm`;
+}
+
+const HOUR = 3600e3, DAY = 24 * HOUR;
+/** Re-buy interval once a fight is within 12 hours. UFC cards matter most. */
+export const NEAR_EVERY = { ufc: 3 * HOUR, boxing: 4 * HOUR };
+export const RESERVE = 40;
+
+/** Credits we may spend today so the month's allowance lasts until the 1st (UTC). Never more than 8. */
+export function dailyCap(remaining, now) {
+  const d = new Date(now);
+  const daysLeft = Math.max(1, Math.ceil((Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) - now) / DAY));
+  return Math.max(0, Math.min(8, Math.floor((remaining - RESERVE) / daysLeft)));
+}
+
+/**
+ * Should this run buy fresh lines for one sport? Only when the next fight is within 36 hours:
+ * twice a day until it's 12 hours out, then every 3 h (UFC) or 4 h (boxing), within today's cap.
+ */
+export function shouldBuy({ sport, now, next, lastBuy = 0, spent = 0, remaining = 500 }) {
+  if (!next || next <= now || next - now > 36 * HOUR) return false;
+  const every = next - now <= 12 * HOUR ? NEAR_EVERY[sport] : 12 * HOUR;
+  if (now - lastBuy < every) return false;
+  return remaining > RESERVE && spent < dailyCap(remaining, now);
 }
 
 export function norm(name = '') {

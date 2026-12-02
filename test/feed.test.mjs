@@ -61,3 +61,44 @@ test('a real-shaped final settles a bet placed on the pre-game lines', () => {
   assert.equal(r.status, 'won');
   assert.equal(r.payout, 120);
 });
+
+test('odds credits: only near fights, paced to last the month', async () => {
+  const { shouldBuy, dailyCap } = await import('../feed/oddsapi.mjs');
+  const H = 3600e3, D = 24 * H;
+  const now = Date.UTC(2026, 11, 2, 12);
+  assert.equal(shouldBuy({ sport: 'ufc', now, next: now + 3 * D }), false, 'nothing within 36h');
+  assert.equal(shouldBuy({ sport: 'ufc', now, next: now + 30 * H }), true);
+  assert.equal(shouldBuy({ sport: 'ufc', now, next: now + 30 * H, lastBuy: now - 6 * H }), false, 'twice a day when far');
+  assert.equal(shouldBuy({ sport: 'ufc', now, next: now + 5 * H, lastBuy: now - 3 * H }), true, 'every 3h when near');
+  assert.equal(shouldBuy({ sport: 'boxing', now, next: now + 5 * H, lastBuy: now - 3 * H }), false, 'boxing every 4h');
+  assert.equal(shouldBuy({ sport: 'ufc', now, next: now + 5 * H, remaining: 39 }), false, 'keeps a reserve');
+  assert.equal(dailyCap(500, now), 8);
+  assert.equal(dailyCap(100, Date.UTC(2026, 11, 2)), 2);
+
+  // A month of runs every 20 minutes. Busy month: a UFC card every Saturday (12 bouts, 6 PM to midnight ET)
+  // and boxing on three nights a week. Worst month: fights for both, every night.
+  const simulate = (fightNight) => {
+    let remaining = 500, used = 0, spent = {}, last = { ufc: 0, boxing: 0 };
+    const start = Date.UTC(2026, 11, 1, 5);
+    for (let t = start; t < start + 31 * D; t += 20 * 60e3) {
+      const day = new Date(t).toISOString().slice(0, 10);
+      for (const sport of ['ufc', 'boxing']) {
+        let next = null;
+        for (let k = -1; k <= 2 && !next; k++) {
+          const night = start + (Math.floor((t - start) / D) + k) * D;
+          if (!fightNight(sport, new Date(night).getUTCDay())) continue;
+          for (let b = 0; b < (sport === 'ufc' ? 12 : 3); b++) { const ft = night + 18 * H + b * 30 * 60e3 + 5 * H; if (ft > t) { next = ft; break; } }
+        }
+        if (shouldBuy({ sport, now: t, next, lastBuy: last[sport], spent: spent[day] || 0, remaining })) {
+          last[sport] = t; spent[day] = (spent[day] || 0) + 1; remaining--; used++;
+        }
+      }
+    }
+    return used;
+  };
+  const busy = simulate((s, wd) => (s === 'ufc' ? wd === 6 : [4, 5, 6].includes(wd)));
+  const worst = simulate(() => true);
+  console.log(`# odds credits per month: busy ${busy}, worst ${worst}`);
+  assert.ok(busy < 150, `busy month ${busy}`);
+  assert.ok(worst <= 8 * 32, `worst month ${worst}`); // the run spans 32 UTC days
+});
