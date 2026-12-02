@@ -186,6 +186,7 @@ img.logo { object-fit: contain; flex: none; filter: drop-shadow(0 3px 6px rgba(0
 .av { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 13px; flex: none;
   background: rgba(184, 255, 44, .14); color: var(--volt); border: 1px solid rgba(184, 255, 44, .45); }
 .dcard.peer .av { background: rgba(0, 229, 255, .12); color: var(--cyan); border-color: rgba(0, 229, 255, .45); }
+.dcard.peer .dtoday .pos { color: var(--cyan); }
 .dtoday { text-align: right; display: flex; flex-direction: column; align-items: flex-end; }
 .dtoday .num { font-weight: 800; font-size: 17px; }
 .dcard.empty .dtop { margin: 0; }
@@ -359,7 +360,7 @@ nav.bot .badge { position: absolute; top: 7px; left: calc(50% + 6px); background
 
 /* Opening: the daily pulse */
 .intro { position: fixed; inset: 0; z-index: 60; overflow-y: auto; background: radial-gradient(420px 360px at 85% 0%, rgba(184, 255, 44, .1), transparent 70%),
-  radial-gradient(420px 380px at 0% 60%, rgba(0, 229, 255, .09), transparent 70%), rgba(5, 7, 10, .97);
+  radial-gradient(420px 380px at 0% 60%, rgba(0, 229, 255, .09), transparent 70%), #05070a;
   display: flex; flex-direction: column; padding: calc(22px + env(safe-area-inset-top, 0px)) 20px calc(22px + var(--safe-b)); animation: fade-in .3s ease; }
 .intro.out { animation: intro-out .35s ease forwards; }
 @keyframes intro-out { to { opacity: 0; transform: scale(1.03); } }
