@@ -309,9 +309,16 @@ function header() {
       h('span.v.num', { id: 'hb-bal' }, w ? T1(w.b) : '…')));
 }
 
+function navCounts() {
+  return {
+    open: S.bets.filter((b) => b.status === 'open').length,
+    duelsWaiting: S.duels.filter((d) => d.status === 'open' && d.by?.uid !== S.uid).length,
+  };
+}
+const navState = () => { const { open, duelsWaiting } = navCounts(); return `${S.ui.tab}|${open}|${duelsWaiting}`; };
+
 function nav() {
-  const open = S.bets.filter((b) => b.status === 'open').length;
-  const duelsWaiting = S.duels.filter((d) => d.status === 'open' && d.by?.uid !== S.uid).length;
+  const { open, duelsWaiting } = navCounts();
   return h('nav.bot', TABS.map(([k, label]) => h(`button${S.ui.tab === k ? '.on' : ''}`, { onclick: () => go(k) },
     icon(k),
     k === 'bets' && open ? h('span.badge', String(open)) : null,
@@ -416,8 +423,9 @@ function render(keys) {
   if (!only('sheet', 'toast', 'tips', 'intro')) {
     mount(shell.top, header());
     if (!atTable) mount(shell.main, mainView());
-    mount(shell.nav, nav());
-    syncNav(shell.nav, shell.main);
+    // The dock is redrawn only when it changes, so a live score can't swallow a tap on a tab.
+    const navKey = navState();
+    if (navKey !== shell.navKey) { shell.navKey = navKey; mount(shell.nav, nav()); syncNav(shell.nav, shell.main); }
   } else if (keys.has('tips')) {
     mount(shell.main, mainView());
   }

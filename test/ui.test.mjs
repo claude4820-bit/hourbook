@@ -125,8 +125,14 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   assert.ok(S.ledger.some((e) => e.kind === 'bet' && e.delta === -20), 'stake taken');
   assert.ok(S.bets[0].dart, 'Dart made a pick too');
 
+  // A live score redraws Today but leaves the dock alone, so a tap on a tab isn't lost.
+  const dockBtn = $('nav.bot button');
+  (await import('../js/ui/state.js')).changed('games'); await sleep(50);
+  assert.equal($('nav.bot button'), dockBtn, 'the dock stays put through a score update');
+
   // Play: drop a Plinko ball and let it land.
   await click(byText('nav.bot button', 'Play'));
+  assert.notEqual($('nav.bot button'), dockBtn, 'the dock redraws for a new tab');
   const board = $('.plk-root');
   assert.ok(board, "Gemini's plinko board");
   assert.deepEqual($$('.plk-stake-btn').map((b) => Number(b.dataset.stake)), (await import('../js/core/plinko.js')).STAKES, 'stakes from our engine');
