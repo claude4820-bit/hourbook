@@ -14,6 +14,7 @@ import { peerPayload } from './ui/days.js';
 import { syncNav, sheetDrag } from './ui/motion.js';
 import { startUpdates } from './ui/update.js';
 import { signInPlace, signInError } from './ui/signin.js';
+import { casinoBusy } from './ui/casino.js';
 import { payRate, steady, START_BALANCE } from './core/wallet.js';
 import { startOfLocalDay, nextLocalMidnight, localDateKey, HOUR } from './core/time.js';
 import { T, T1, hours } from './ui/format.js';
@@ -55,7 +56,7 @@ async function boot() {
 function isBusy() {
   const a = document.activeElement;
   const typing = !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
-  return !!(S.ui.sheet || S.ui.slip.length || S.hidden || S.ui.intro || typing);
+  return !!(S.ui.sheet || S.ui.slip.length || S.hidden || S.ui.intro || typing || casinoBusy());
 }
 
 // ---------- watching games, Free 5, duels ----------

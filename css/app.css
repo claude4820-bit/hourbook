@@ -509,3 +509,14 @@ main.from-l { animation: from-l .22s cubic-bezier(.2, .9, .25, 1); }
   .ring, .comet, .gotd .sheen, .ppop, .pspark { display: none !important; }
   .pace { opacity: 1; transform: none; }
 }
+
+/* Casino tables */
+.table .tbl { margin: 10px 0 6px; display: flex; flex-direction: column; gap: 10px; }
+.table .hand { padding: 8px 10px; border-radius: 12px; background: rgba(255, 255, 255, .03); border: 1px solid var(--line); }
+.table .hand.on { border-color: var(--volt); }
+.table .hand .k { font: 600 12px/1.3 var(--mono); color: var(--tx2); margin-bottom: 6px; }
+.table .cards { display: flex; flex-wrap: wrap; gap: 6px; }
+.pcard { display: inline-flex; align-items: center; justify-content: center; min-width: 38px; height: 54px; padding: 0 6px; border-radius: 8px; background: #f4f7fb; color: #10141c; font: 800 16px/1 var(--mono); box-shadow: 0 2px 6px rgba(0, 0, 0, .35); }
+.pcard.red { color: #d23a3a; }
+.pcard.back { background: repeating-linear-gradient(45deg, #2a3446 0 6px, #1b2230 6px 12px); border: 1px solid var(--line); }
+.table .acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }

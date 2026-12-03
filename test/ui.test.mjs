@@ -112,6 +112,15 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   await sleep(2600);
   assert.ok(S.ledger.some((e) => e.kind === 'plinko'), 'plinko result saved');
 
+  // Blackjack: deal a hand and stand until it ends.
+  await click(byText('.tabs button', 'Blackjack'));
+  await click(byText('button.btn', 'Deal'));
+  await sleep(200);
+  for (let i = 0; i < 6 && byText('button', 'Stand'); i++) { await click(byText('button', 'Stand')); await sleep(200); }
+  assert.ok($$('.pcard').length >= 4, 'cards on the table');
+  assert.ok(S.ledger.some((e) => e.kind === 'casino' && e.game === 'bj' && e.rounds === 1), 'hand recorded');
+  assert.equal(S.me.stats.bjRounds, 1);
+
   // 1v1: send a Clash Royale challenge.
   const send = byText('button.btn', 'Challenge');
   if (send) { await click(send); await sleep(300); assert.ok(S.duels.length >= 1, 'duel created'); }
