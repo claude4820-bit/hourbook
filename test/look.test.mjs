@@ -154,6 +154,32 @@ test("Gemini's blackjack table is looks only: no imports, network, saving or ran
   assert.deepEqual(exported, ['mount']);
 });
 
+test("Gemini's baccarat table is looks only: no imports, network, saving or randomness", async () => {
+  const { readFile } = await import('node:fs/promises');
+  const src = await readFile(new URL('../js/ui/bctable.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /\bimport\b|fetch\(|XMLHttpRequest|WebSocket|localStorage|sessionStorage|cookie|Math\.random|crypto|eval\(|new Function|db\(\)|firebase|https?:|url\(/, 'bctable.js stays on the page');
+  assert.doesNotMatch(src, /<(main|header|footer|section|nav|aside)\b/, 'no page landmarks inside the app');
+  // The only dash left is the empty score marker; none sits in a sentence.
+  const dashed = src.split('\n').filter((l) => l.includes('—')).map((l) => l.replace(/<[^>]*>|'|;|el\.textContent =|elScore\w+\.textContent =/g, '').trim());
+  assert.ok(dashed.every((l) => l === '—'), `dashes in its words: ${dashed.filter((l) => l !== '—').join(' | ')}`);
+  const exported = [...src.matchAll(/^export\s+(?:function|const|let)\s+(\w+)/gm)].map((m) => m[1]);
+  assert.deepEqual(exported, ['mount']);
+  // Every payout label matches what js/core/baccarat.js pays.
+  const BC = await import('../js/core/baccarat.js');
+  const ours = { player: 'player', tie: 'tie', banker: 'banker', panda8: 'panda', dragon7: 'dragon', playerPair: 'ppair', bankerPair: 'bpair' };
+  for (const m of src.matchAll(/^\s+(\w+):\s+\{ spot: '(\w+)',.*payout: '([\d:]+)'/gm)) {
+    assert.equal(m[3], BC.SPOTS[ours[m[2]]].pays, `${m[2]} label`);
+    delete ours[m[2]];
+  }
+  assert.deepEqual(ours, {}, 'all seven labels checked');
+  // Its classes all start with bac-, so nothing it styles can reach the other games.
+  const start = src.indexOf('style.textContent = `') + 'style.textContent = `'.length;
+  const css = src.slice(start, src.indexOf('document.head.appendChild(style)')).replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const m of css.matchAll(/^([^\s@}][^{]*)\{/gm)) {
+    for (const sel of m[1].split(',')) assert.match(sel.trim(), /^\.bac-|^\d+%|^from|^to/, `selector ${sel.trim()}`);
+  }
+});
+
 test("Gemini's roulette table is looks only: no imports, network, saving or randomness", async () => {
   const { readFile } = await import('node:fs/promises');
   const src = await readFile(new URL('../js/ui/rltable.js', import.meta.url), 'utf8');

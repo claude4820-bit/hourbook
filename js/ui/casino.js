@@ -9,6 +9,8 @@ import { label, red, rank, suit } from '../core/cards.js';
 import { mount as mountTable } from './bjtable.js';
 import { mount as mountWheel } from './rltable.js';
 import { fromFelt, toFelt, onFelt } from './rlfelt.js';
+import { mount as mountBaccarat } from './bctable.js';
+import { fromTable, tableBets, face } from './bcspots.js';
 import * as BJ from '../core/blackjack.js';
 import * as RL from '../core/roulette.js';
 import * as BC from '../core/baccarat.js';
@@ -551,9 +553,14 @@ function plainRoulette() {
 
 // ---------- EZ Baccarat ----------
 const BC_KEY = 'hourbook-baccarat';
-const C = { chip: 5, bets: {}, hist: [], shoe: null, last: [], result: null, busy: false };
+const C = { chip: 5, bets: {}, prev: null, hist: [], shoe: null, last: [], result: null, busy: false };
 try { Object.assign(C, JSON.parse(localStorage.getItem(BC_KEY) || '{}'), { busy: false, result: null, hist: [] }); } catch { /* fresh */ }
-function saveBC() { try { localStorage.setItem(BC_KEY, JSON.stringify({ chip: C.chip, bets: C.bets, shoe: C.shoe, last: C.last })); } catch { /* private mode */ } }
+function saveBC() { try { localStorage.setItem(BC_KEY, JSON.stringify({ chip: C.chip, bets: C.bets, prev: C.prev, shoe: C.shoe, last: C.last })); } catch { /* private mode */ } }
+/** Only the seven engine spots with a real amount on them. */
+const bcClean = (b) => Object.fromEntries(Object.entries(b && typeof b === 'object' ? b : {})
+  .filter(([s, v]) => Object.hasOwn(BC.SPOTS, s) && Number.isFinite(v) && v > 0));
+/** A road bead: P, B or T, with 8 for a Panda 8 and 7 for a Dragon 7. */
+const bcBead = (o) => (o.panda ? 'P8' : o.dragon ? 'B7' : o.winner[0].toUpperCase());
 const bcStaked = () => Object.values(C.bets).reduce((s, v) => s + v, 0);
 
 function bcAdd(spot) {
@@ -582,8 +589,8 @@ async function bcDeal() {
   const res = BC.settle(C.bets, o);
   try {
     await db().casino('baccarat', { stake, payout: res.payout, round: true });
-    C.result = { ...res, o };
-    C.last = [o.winner[0].toUpperCase(), ...C.last].slice(0, 30);
+    C.prev = { ...C.bets }; C.result = { ...res, o };
+    C.last = [bcBead(o), ...C.last].slice(0, 30);
   } catch { toast('That hand didn\'t go through. Check your connection.'); }
   C.busy = false; saveBC(); show();
 }
@@ -609,12 +616,14 @@ function bcSpot(spot, big) {
     h('span.n', sp.name), h('span.p', sp.pays), C.bets[spot] ? h('span.rchip', C.bets[spot]) : null);
 }
 
-function baccaratCard() {
+const BC_PAYS = 'Player 1:1. Banker 1:1, but a Banker win with a three-card 7 is a push. Tie 8:1, and Player and Banker bets push on a tie. Panda 8: Player wins with a three-card 8, 25:1. Dragon 7: Banker wins with a three-card 7, 40:1. Pairs: the first two cards match, 11:1. Bets stay on the table between hands.';
+
+function plainBaccarat() {
   const st = S.me?.stats || {};
   const r = C.result, staked = bcStaked();
   return h('div.card.table',
     h('div.row', h('b', 'EZ Baccarat'), h('div.sp'), h('span.dim', { style: { fontSize: '12px' } }, '8 decks · no commission')),
-    C.last.length ? h('div.rlast', C.last.map((x, i) => h(`span.bead.${x}`, { class: i === 0 ? 'now' : null }, x))) : null,
+    C.last.length ? h('div.rlast', C.last.map((x, i) => h(`span.bead.${x[0]}`, { class: i === 0 ? 'now' : null }, x[0]))) : null,
     r ? h('div.tbl',
       h('div.hand', { class: r.o.winner === 'player' ? 'on' : null }, h('div.k', `Player · ${r.o.p}`), h('div.cards', r.o.player.map((c) => cardEl(c)))),
       h('div.hand', { class: r.o.winner === 'banker' ? 'on' : null }, h('div.k', `Banker · ${r.o.b}`), h('div.cards', r.o.banker.map((c) => cardEl(c))))) : null,
@@ -626,8 +635,156 @@ function baccaratCard() {
       h('button.btn', { disabled: C.busy || !staked, onclick: bcDeal }, C.busy ? 'Dealing…' : `Deal · ${T(staked)}`),
       h('button.btn.sm.ghost', { disabled: C.busy || !staked, onclick: bcUndo }, 'Undo'),
       h('button.btn.sm.ghost', { disabled: C.busy || !staked, onclick: () => { C.bets = {}; C.hist = []; C.result = null; saveBC(); show(); } }, 'Clear')),
-    h('div.dim', { style: { fontSize: '12px', marginTop: '8px' } },
-      `Hands: ${st.baccaratRounds || 0}. Player 1:1. Banker 1:1, but a Banker win with a three-card 7 is a push. Tie 8:1, and Player and Banker bets push on a tie. Panda 8: Player wins with a three-card 8, 25:1. Dragon 7: Banker wins with a three-card 7, 40:1. Pairs: the first two cards match, 11:1. Bets stay on the table between hands.`));
+    h('div.dim', { style: { fontSize: '12px', marginTop: '8px' } }, `Hands: ${st.baccaratRounds || 0}. ${BC_PAYS}`));
+}
+
+// The baccarat table from bctable.js (designed with Gemini). Our engine deals every card and settles
+// every bet, and the wallet moves the T; the table only shows the cards and results it is handed.
+let cui = null, chost = null, cnote = null, cdealing = false, cAfter = false, cHid = 0;
+
+/** Keeps a hand's result off the balance until its cards are face up. */
+function bcHide(v) { S.hidden = (S.hidden || 0) + v - cHid; cHid = v; changed('me'); }
+
+const bcShoeLevel = () => (C.shoe?.cards?.length ? 1 - C.shoe.pos / C.shoe.cards.length : 1);
+
+function bcControls() {
+  if (!cui) return;
+  const w = liveWallet(), staked = bcStaked();
+  if (w) cui.setBalance(Math.round(w.b * 10) / 10);
+  cui.setChipMax(w ? maxStake(w) - staked : 0);
+  cui.setBet(staked, tableBets(C.bets));
+  const locked = C.busy || cdealing;
+  cui.setActions({
+    clear: !locked && staked > 0,
+    rebet: !locked && !staked && Object.keys(C.prev || {}).length > 0,
+    deal: !locked && staked > 0,
+    newRound: false,
+  });
+  cnote.textContent = `Hands: ${S.me?.stats?.baccaratRounds || 0}. ${BC_PAYS}`;
+}
+
+/** The first tap after a result clears the cards for the next hand. */
+function bcBetting() { if (cAfter && cui) { cAfter = false; cui.reset(); } }
+
+/** Turns the engine's cards face up in dealing order, then marks the winner. */
+async function bcReveal(o) {
+  await cui.dealCard('player', face(o.player[0]), 0);
+  await cui.dealCard('banker', face(o.banker[0]), 0);
+  await cui.dealCard('player', face(o.player[1]), 1);
+  await cui.dealCard('banker', face(o.banker[1]), 1);
+  cui.setScore('player', BC.total(o.player.slice(0, 2)));
+  cui.setScore('banker', BC.total(o.banker.slice(0, 2)));
+  if (o.player.length > 2) { await wait(320); await cui.dealCard('player', face(o.player[2]), 2); cui.setScore('player', o.p); }
+  if (o.banker.length > 2) { await wait(320); await cui.dealCard('banker', face(o.banker[2]), 2); cui.setScore('banker', o.b); }
+  cui.showOutcome({ winner: o.winner, panda8: o.panda, dragon7: o.dragon, playerPair: o.ppair, bankerPair: o.bpair });
+}
+
+function bcShowResult(r) {
+  const net = Math.round((r.payout - r.staked) * 100) / 100;
+  const what = bcHeadline(r.o);
+  cui.setPhase('result');
+  if (net > 0) cui.showWin(net, what);
+  else if (net === 0 && r.lines.every((l) => l.back === l.stake)) cui.showPush(what);
+  else if (net === 0) cui.showMessage('Even this hand.', 'info');
+  else cui.showLoss(0, r.payout > 0 ? `${what} · ${T2(r.payout)} back` : what);
+}
+
+async function bcTableDeal() {
+  if (C.busy || cdealing) return;
+  C.bets = bcClean(C.bets);
+  const stake = bcStaked();
+  if (!stake || !canStake(stake)) { bcControls(); return; }
+  cdealing = true; C.busy = true; cAfter = false;
+  cui.reset();
+  bcHide(stake); // the stake leaves the balance right away
+  bcControls();
+  cui.setPhase('dealing');
+  const arena = chost?.querySelector('.bac-arena');
+  const box = arena?.getBoundingClientRect?.();
+  if (box && (box.top < 60 || box.bottom > (window.innerHeight || 800) - 70)) arena.scrollIntoView?.({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
+  const o = BC.deal(C.shoe);
+  C.shoe = o.shoe; saveBC(); // the cards are used up either way
+  cui.setShoeLevel(bcShoeLevel());
+  const res = BC.settle(C.bets, o);
+  let saved = false;
+  try {
+    // Saved before the cards turn over, so closing the app mid-hand changes nothing.
+    await db().casino('baccarat', { stake, payout: res.payout, round: true });
+    saved = true;
+    bcHide(res.payout); // the balance holds the result now; it shows once the cards are up
+  } catch { bcHide(0); toast('That hand didn\'t go through. Check your connection.'); }
+  C.busy = false;
+  if (saved) {
+    C.prev = { ...C.bets }; C.result = { ...res, o };
+    C.last = [bcBead(o), ...C.last].slice(0, 30); saveBC();
+    try { await bcReveal(o); } catch (e) { console.error(e); }
+    bcHide(0);
+    cui.setHistory([...C.last].reverse());
+    bcShowResult(C.result);
+    cAfter = true;
+  } else {
+    cui.setPhase('betting');
+    cui.showMessage('That hand didn\'t go through.', 'warn');
+  }
+  cdealing = false;
+  bcControls(); show();
+}
+
+function baccaratTable() {
+  if (!chost) {
+    C.bets = bcClean(C.bets);
+    C.prev = C.prev ? bcClean(C.prev) : null;
+    C.last = (Array.isArray(C.last) ? C.last : []).filter((x) => /^([PT]|P8|B|B7)$/.test(x)).slice(0, 30);
+    C.hist = []; saveBC();
+    chost = h('div.card.bcm');
+    const table = h('div');
+    cnote = h('div.dim', { style: { fontSize: '12px', margin: '8px 2px 0' } });
+    chost.append(table, cnote);
+    cui = mountBaccarat(table, {
+      onBet: (spot, amount) => {
+        if (C.busy || cdealing) return;
+        const s = fromTable(spot);
+        if (s === null || !BC.STAKES.includes(amount)) return;
+        if (!canStake(bcStaked() + amount)) return;
+        C.chip = amount;
+        C.bets = { ...C.bets, [s]: (C.bets[s] || 0) + amount };
+        C.hist.push([s, amount]); C.result = null; saveBC();
+        bcBetting(); bcControls();
+      },
+      onClearBet: () => {
+        if (C.busy || cdealing) return;
+        C.bets = {}; C.hist = []; C.result = null; saveBC();
+        bcBetting(); bcControls();
+      },
+      onRebet: () => {
+        if (C.busy || cdealing || bcStaked() || !C.prev) return;
+        const prev = bcClean(C.prev);
+        const sum = Object.values(prev).reduce((s, v) => s + v, 0);
+        if (!sum || !canStake(sum)) return;
+        C.bets = prev; C.hist = []; C.result = null; saveBC();
+        bcBetting(); bcControls();
+      },
+      onDeal: bcTableDeal,
+      onNewRound: () => {
+        if (C.busy || cdealing) return;
+        C.bets = {}; C.hist = []; C.result = null; saveBC();
+        bcBetting(); bcControls();
+      },
+    }, { currency: 'T', chips: BC.STAKES, initialChip: BC.STAKES.includes(C.chip) ? C.chip : 5 });
+    cui.setHistory([...C.last].reverse());
+    cui.setShoeLevel(bcShoeLevel());
+  }
+  // After the redraw has put the table back on the page.
+  Promise.resolve().then(() => { if (cui) bcControls(); });
+  return chost;
+}
+
+function baccaratCard() {
+  try { return baccaratTable(); } catch (e) {
+    console.error(e);
+    cui = null; chost = null;
+    return plainBaccarat();
+  }
 }
 
 // ---------- Slots ----------
@@ -779,4 +936,4 @@ export function casinoView(game) {
 }
 
 /** True while a hand is in play, so the app doesn't reload itself mid-hand. */
-export function casinoBusy() { return B.busy || playing || B.round?.phase === 'player' || R.busy || rspinning || C.busy || L.busy; }
+export function casinoBusy() { return B.busy || playing || B.round?.phase === 'player' || R.busy || rspinning || C.busy || cdealing || L.busy; }
