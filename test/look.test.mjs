@@ -144,3 +144,12 @@ test("Gemini's additions are looks only: no money, bets or saving in them", asyn
     assert.doesNotMatch(src, /fetch\(|import\(|db\(\)|firebase|innerHTML/, `${f} stays on the page`);
   }
 });
+
+test("Gemini's blackjack table is looks only: no imports, network, saving or randomness", async () => {
+  const { readFile } = await import('node:fs/promises');
+  const src = await readFile(new URL('../js/ui/bjtable.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /\bimport\b|fetch\(|XMLHttpRequest|WebSocket|localStorage|sessionStorage|cookie|Math\.random|crypto|eval\(|new Function|db\(\)|firebase/, 'bjtable.js stays on the page');
+  assert.doesNotMatch(src, /<(main|header|footer|section)\b/, 'no page landmarks inside the app');
+  const exported = [...src.matchAll(/^export\s+(?:function|const|let)\s+(\w+)/gm)].map((m) => m[1]);
+  assert.deepEqual(exported, ['mount']);
+});

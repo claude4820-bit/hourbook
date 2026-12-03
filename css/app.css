@@ -562,6 +562,10 @@ button.ai:active { transform: scale(.985); }
 .rp { min-width: 26px; height: 22px; padding: 0 4px; border-radius: 6px; font: 700 11px/22px var(--mono); text-align: center; color: #fff; opacity: .7; }
 .rp.red { background: #a8323a; } .rp.black { background: #1c222d; } .rp.green { background: #1d7a4f; }
 .rp.now { opacity: 1; box-shadow: 0 0 0 1.5px var(--volt); }
+
+/* Blackjack table (Gemini's bjtable.js): a dark felt inside the glass card. */
+.card.bjm { padding: 5px 5px 9px; }
+.bjm .hb-bj-root { border-radius: 12px; min-height: 560px; }
 /* Baccarat: Player, Tie, Banker across, side bets under them, and a bead road of past results. */
 .bmain, .bside { display: grid; gap: 6px; margin-top: 6px; }
 .bmain { grid-template-columns: 1fr .8fr 1fr; }

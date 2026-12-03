@@ -5,13 +5,15 @@ import { h } from './dom.js';
 import { S, changed, db, liveWallet, toast } from './state.js';
 import { maxStake } from '../core/wallet.js';
 import { T, signedT, hours } from './format.js';
-import { label, red } from '../core/cards.js';
+import { label, red, rank, suit } from '../core/cards.js';
+import { mount as mountTable } from './bjtable.js';
 import * as BJ from '../core/blackjack.js';
 import * as RL from '../core/roulette.js';
 import * as BC from '../core/baccarat.js';
 import * as SL from '../core/slots.js';
 
 const show = () => changed('casino');
+const T2 = (x) => `${(Math.round(x * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })} T`;
 
 function cardEl(c, hidden) {
   if (hidden) return h('span.pcard.back', '');
@@ -31,8 +33,8 @@ function canStake(t) {
 
 // ---------- Blackjack ----------
 const BJ_KEY = 'hourbook-bj';
-const B = { stake: 10, round: null, shoe: null, busy: false, owed: 0 };
-try { Object.assign(B, JSON.parse(localStorage.getItem(BJ_KEY) || '{}'), { busy: false }); } catch { /* fresh */ }
+const B = { stake: 10, round: null, shoe: null, busy: false, owed: 0, fresh: null };
+try { Object.assign(B, JSON.parse(localStorage.getItem(BJ_KEY) || '{}'), { busy: false, fresh: null }); } catch { /* fresh */ }
 function saveBJ() { try { localStorage.setItem(BJ_KEY, JSON.stringify({ stake: B.stake, round: B.round, shoe: B.shoe, owed: B.owed })); } catch { /* private mode */ } }
 
 async function pay(amount) {
@@ -43,14 +45,14 @@ async function pay(amount) {
 }
 
 async function bjDeal() {
-  if (B.busy || !canStake(B.stake)) return;
+  if (B.busy || !(B.stake > 0) || !canStake(B.stake)) return;
   if (B.owed) await pay(B.owed);
   B.busy = true; show();
   const r = BJ.deal(B.stake, B.shoe);
   B.shoe = r.shoe; saveBJ(); // the cards are used up either way
   try {
     await db().casino('bj', r.phase === 'done' ? { stake: B.stake, payout: r.payout, round: true } : { stake: B.stake });
-    B.round = r;
+    B.round = r; B.fresh = r;
   } catch { toast('That hand didn\'t go through. Check your connection.'); }
   B.busy = false; saveBJ(); show();
 }
@@ -70,6 +72,211 @@ async function bjMove(move) {
   B.busy = false; saveBJ(); show();
 }
 
+// The table is Gemini's design (bjtable.js), built once and kept across redraws so a card in flight
+// or a tap is never lost. The engine's round is the truth; bjPlay() walks the table up to it one step at a time.
+let ui = null, host = null, note = null, V = null, playing = false, again = false;
+
+const RK = [null, 'A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+const code = (c) => RK[rank(c)] + 'SHDC'[suit(c)];
+const calm = () => !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+const wait = (ms) => new Promise((res) => setTimeout(res, calm() ? Math.min(ms, 40) : ms));
+const num2 = (x) => Math.round(x * 100) / 100;
+const staked = (r) => r.hands.reduce((s, hd) => s + hd.bet, 0);
+
+function handLabel(hd) {
+  if (BJ.isBlackjack(hd)) return 'Blackjack';
+  const v = BJ.handValue(hd.cards);
+  return v.soft && v.total < 21 ? `${v.total - 10}/${v.total}` : String(v.total);
+}
+const dealerLabel = (r, all) => handLabel({ cards: all ? r.dealer : [r.dealer[0]] });
+
+const OUTCOME = {
+  blackjack: (hd) => ['blackjack', `Blackjack +${T2(hd.payout - hd.bet)}`],
+  win: (hd) => ['win', `+${T2(hd.payout - hd.bet)}`],
+  push: () => ['push', 'Push'],
+  lose: () => ['loss', 'Not this hand'],
+  bust: () => ['bust', 'Over 21'],
+};
+
+function bjControls() {
+  if (!ui) return;
+  const r = B.round, w = liveWallet();
+  if (w) ui.setBalance(Math.round(w.b * 10) / 10);
+  const room = w ? maxStake(w) : 0;
+  const locked = playing || B.busy;
+  if (!r) {
+    ui.setChipMax(room - B.stake);
+    ui.setBet(B.stake);
+    ui.setActions({ clear: !locked && B.stake > 0, deal: !locked && B.stake > 0 });
+  } else if (r.phase === 'player') {
+    const m = BJ.moves(r);
+    ui.setActions({ hit: !locked && m.hit, stand: !locked && m.stand, double: !locked && m.double, split: !locked && m.split });
+  } else {
+    ui.setActions({ newRound: !locked, rebet: !locked });
+  }
+  note.textContent = `Hands played: ${S.me?.stats?.bjRounds || 0}. Tap ? on the table for the rules.`;
+}
+
+/** Draw the round as it stands, no animation: after a reload, or when a split lands mid-row. */
+function paint(r) {
+  ui.reset();
+  ui.setShoeLevel(B.shoe ? 1 - B.shoe.pos / B.shoe.cards.length : 1);
+  ui.setBet(staked(r));
+  r.hands.forEach((hd, j) => {
+    hd.cards.forEach((c, k) => ui.dealCard(j, code(c), { instant: true, doubled: hd.doubled && k === 2 }));
+    ui.setHandBet(j, hd.bet);
+    ui.setHandTotal(j, handLabel(hd));
+  });
+  const live = r.phase === 'player';
+  ui.dealCard('dealer', code(r.dealer[0]), { instant: true });
+  ui.dealCard('dealer', live ? 'back' : code(r.dealer[1]), { instant: true });
+  r.dealer.slice(2).forEach((c) => { if (!live) ui.dealCard('dealer', code(c), { instant: true }); });
+  ui.setHandTotal('dealer', dealerLabel(r, !live));
+  V = { r, cards: r.hands.map((hd) => [...hd.cards]), dealer: live ? 2 : r.dealer.length, hole: !live, done: false };
+  if (live) { ui.setPhase('playing'); ui.setActiveHand(r.active); } else ending(r);
+}
+
+function ending(r) {
+  r.hands.forEach((hd, j) => { const [kind, text] = OUTCOME[hd.result](hd); ui.setHandOutcome(j, kind, text); });
+  ui.setActiveHand(null);
+  const net = num2(r.payout - r.staked), dv = BJ.handValue(r.dealer).total;
+  const dealerSaid = dv > 21 ? 'The dealer went over 21.' : `The dealer had ${dv}.`;
+  const one = r.hands.length === 1 ? r.hands[0].result : null;
+  if (net > 0) {
+    ui.showWin(net, one === 'blackjack'
+      ? { tier: 'blackjack', label: 'BLACKJACK · 3:2', subtitle: 'Paid to your balance.' }
+      : { tier: net >= r.bet * 2 ? 'big' : 'normal', label: r.hands.length > 1 ? 'UP ON THE HAND' : 'YOU WON', subtitle: dealerSaid });
+  } else if (net === 0) {
+    ui.showPush(r.hands.length > 1 ? 'Even on the hand.' : `Your ${T2(r.staked)} came back.`);
+  } else {
+    ui.showLoss('Not this hand.', r.payout > 0 ? `${T2(r.payout)} of ${T2(r.staked)} came back.` : one === 'bust' ? 'Over 21 this time.' : dealerSaid);
+  }
+  ui.setPhase('result');
+  V.done = true;
+}
+
+/** One step toward the engine's round. Returns false when the table already matches it. */
+async function step() {
+  const r = B.round;
+  if (!r) {
+    if (V || !ui.ready) { ui.reset(); V = null; ui.ready = true; ui.setPhase('betting'); }
+    return false;
+  }
+  if (!V || V.r !== r) {
+    if (B.fresh !== r) { paint(r); return false; }
+    B.fresh = null;
+    ui.reset(); ui.setPhase('dealer');
+    ui.setShoeLevel(B.shoe ? 1 - B.shoe.pos / B.shoe.cards.length : 1);
+    ui.setBet(r.bet); ui.setHandBet(0, r.bet);
+    const p = r.hands[0].cards.length === 2 && !r.hands[0].split ? r.hands[0].cards : [];
+    V = { r, cards: [[]], dealer: 0, hole: false, done: false };
+    // Dealt in casino order: you, dealer, you, dealer face down.
+    if (p.length) {
+      ui.dealCard(0, code(p[0]), { total: handLabel({ cards: [p[0]] }) }); V.cards[0].push(p[0]); await wait(260);
+      ui.dealCard('dealer', code(r.dealer[0]), { total: dealerLabel(r, false) }); V.dealer = 1; await wait(260);
+      ui.dealCard(0, code(p[1]), { total: handLabel(r.hands[0]) }); V.cards[0].push(p[1]); await wait(260);
+      ui.dealCard('dealer', 'back'); V.dealer = 2; await wait(300);
+      return true;
+    }
+    paint(r); return false;
+  }
+  // A split: the table's hand k became engine hands k and k+1.
+  if (r.hands.length > V.cards.length) {
+    const k = V.cards.findIndex((cs, j) => !cs.every((c, i) => r.hands[j]?.cards[i] === c));
+    const last = V.cards.length - 1;
+    if (k === last && r.hands.length === V.cards.length + 1 && r.hands[k + 1].cards[0] === V.cards[k][1]) {
+      ui.setActiveHand(null);
+      ui.splitHand(k, k + 1, { bet: r.hands[k + 1].bet, fromTotal: handLabel({ cards: [V.cards[k][0]] }), toTotal: handLabel({ cards: [V.cards[k][1]] }) });
+      ui.setHandBet(k, r.hands[k].bet);
+      ui.setBet(staked(r));
+      V.cards.splice(k, 1, [V.cards[k][0]], [V.cards[k][1]]);
+      await wait(340);
+    } else { paint(r); }
+    return true;
+  }
+  // New cards, hand by hand.
+  for (let j = 0; j < r.hands.length; j++) {
+    const hd = r.hands[j], shown = V.cards[j];
+    if (!shown || !shown.every((c, i) => hd.cards[i] === c)) { paint(r); return true; }
+    if (shown.length < hd.cards.length) {
+      const c = hd.cards[shown.length];
+      ui.setHandBet(j, hd.bet); ui.setBet(staked(r));
+      shown.push(c);
+      ui.dealCard(j, code(c), { doubled: hd.doubled && shown.length === 3, total: handLabel({ ...hd, cards: shown }) });
+      await wait(hd.doubled ? 420 : 280);
+      return true;
+    }
+  }
+  if (r.phase === 'player') {
+    ui.setPhase('playing'); ui.setActiveHand(r.active);
+    return false;
+  }
+  // The round is over: the dealer turns the hole card and draws, then each hand is paid.
+  if (!V.hole) {
+    ui.setActiveHand(null); ui.setPhase('dealer');
+    await wait(240);
+    ui.revealDealer(code(r.dealer[1]), { total: handLabel({ cards: r.dealer.slice(0, 2) }) });
+    V.hole = true; V.dealer = 2;
+    await wait(480);
+    return true;
+  }
+  if (V.dealer < r.dealer.length) {
+    V.dealer += 1;
+    ui.dealCard('dealer', code(r.dealer[V.dealer - 1]), { total: handLabel({ cards: r.dealer.slice(0, V.dealer) }) });
+    await wait(480);
+    return true;
+  }
+  if (!V.done) { ending(r); bjControls(); }
+  return false;
+}
+
+async function bjPlay() {
+  if (!ui) return;
+  if (playing) { again = true; return; }
+  playing = true;
+  try {
+    do { again = false; bjControls(); while (await step()) bjControls(); } while (again);
+  } catch (e) {
+    console.error(e);
+    try { if (B.round) paint(B.round); } catch { /* the plain card is still there on the next redraw */ }
+  } finally { playing = false; bjControls(); }
+}
+
+function bjTable() {
+  if (!host) {
+    host = h('div.card.bjm');
+    const table = h('div');
+    note = h('div.dim', { style: { fontSize: '12px', margin: '8px 2px 0' } });
+    host.append(table, note);
+    ui = mountTable(table, {
+      onBet: (_, amt) => {
+        if (B.busy || playing || B.round) return;
+        if (!canStake(B.stake + amt)) return;
+        B.stake += amt; saveBJ(); bjControls();
+      },
+      onClearBet: () => { if (B.busy || playing || B.round) return; B.stake = 0; saveBJ(); bjControls(); },
+      onDeal: bjDeal,
+      onHit: () => bjMove('hit'),
+      onStand: () => bjMove('stand'),
+      onDouble: () => bjMove('double'),
+      onSplit: () => bjMove('split'),
+      onNewRound: () => { if (B.busy || playing || B.round?.phase !== 'done') return; B.round = null; B.stake = 0; saveBJ(); bjPlay(); },
+      onRebet: () => { if (B.busy || playing || B.round?.phase !== 'done') return; B.stake = B.round.bet; B.round = null; saveBJ(); bjPlay(); },
+    });
+  }
+  // After the redraw has put the table back on the page.
+  Promise.resolve().then(bjPlay);
+  return host;
+}
+
+function blackjackCard() {
+  try { return bjTable(); } catch (e) {
+    console.error(e);
+    ui = null; host = null;
+    return plainBlackjack();
+  }
+}
+
 function resultLine(r) {
   const net = r.payout - r.staked;
   if (r.hands.length === 1) {
@@ -85,7 +292,7 @@ function resultLine(r) {
 
 const RESULT = { blackjack: 'Blackjack', win: 'Win', push: 'Push', lose: 'Dealer', bust: 'Over 21' };
 
-function blackjackCard() {
+function plainBlackjack() {
   const r = B.round;
   const live = r && r.phase === 'player';
   const dv = r ? BJ.handValue(live ? [r.dealer[0]] : r.dealer).total : null;
@@ -314,7 +521,6 @@ const GLYPH = {
   vault: { VA: '🔐', GM: '💎', BG: '💰', CN: '🪙', KY: '🔑', '-': '' },
 };
 /** T with cents when there are any: line bets on Coral Coast come in twentieths. */
-const T2 = (x) => `${(Math.round(x * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })} T`;
 
 async function slSpin() {
   const id = L.machine, stake = slStake();
@@ -447,4 +653,4 @@ export function casinoView(game) {
 }
 
 /** True while a hand is in play, so the app doesn't reload itself mid-hand. */
-export function casinoBusy() { return B.busy || B.round?.phase === 'player' || R.busy || C.busy || L.busy; }
+export function casinoBusy() { return B.busy || playing || B.round?.phase === 'player' || R.busy || C.busy || L.busy; }
