@@ -115,7 +115,12 @@ function showcase() {
   const slots = GAMES.map(([k, name], i) => {
     const t = tile(k, name, i);
     t.append(h('span.lc-shade', { 'aria-hidden': 'true' }));
-    t.addEventListener('click', (e) => { if (moved) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+    // A tap on a game at the side turns it to the front; only the front game opens.
+    t.addEventListener('click', (e) => {
+      if (!moved && i === front) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (!moved) { touched = true; turnTo(i); }
+    }, true);
     t.addEventListener('focus', () => { if (!drag) { touched = true; turnTo(i); } });
     return h('div.lc-slot', { style: { '--a': `${i * STEP}deg` } }, t);
   });
@@ -136,6 +141,7 @@ function showcase() {
     for (let i = 0; i < n; i++) {
       const f = Math.cos((norm(i * STEP - rot) * Math.PI) / 180);
       slots[i].style.setProperty('--f', Math.max(0, f).toFixed(3));
+      slots[i].classList.toggle('back', f < -0.2); // turned away: no taps land on it
     }
     const at = ((Math.round(rot / STEP) % n) + n) % n;
     if (at !== shown) {

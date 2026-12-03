@@ -169,6 +169,15 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   await sleep(900);
   assert.ok(!$('.lobby.enter'), 'the rise plays once');
 
+  // On the showcase ring only the front game opens; a tap on a side game turns it forward.
+  await click($$('.lc-dot')[0]); await sleep(700);
+  assert.ok($('.lc-slot.front .lt-plinko'), 'a dot turns its game to the front');
+  await click($('.ltile.lt-baccarat'));
+  assert.ok(!$('.lstrip'), 'a side game does not open on a tap');
+  await sleep(700);
+  assert.ok($('.lc-slot.front .lt-baccarat'), 'it turns to the front instead');
+  await click($$('.lc-dot')[0]); await sleep(700);
+
   // Play: open Plinko from its tile, drop a ball and let it land.
   await click($('.ltile.lt-plinko'));
   assert.ok($('.lstrip .ls-plinko.on'), 'the strip marks Plinko');
@@ -356,6 +365,7 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   await click($('.lstrip .ls-all'));
   assert.ok($('.lobby.enter') && !$('.lstrip') && !$('.slt-root'), 'back on the lobby');
   assert.equal($('.lt-slots [data-pot]').textContent, '999.5 T', 'the tile has the same jackpot as the cabinet');
+  await sleep(900); await click($$('.lc-dot')[4]); await sleep(700);
   await click($('.ltile.lt-slots'));
   assert.equal($('.slt-root'), vaultRoot, 'Slots reopens on the same cabinet');
 
