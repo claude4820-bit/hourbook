@@ -7,7 +7,7 @@ export const S = {
   friend: null, friendLedger: [], friendBets: [],
   prevSeen: null, hidden: 0,
   ui: { tab: 'today', sport: 'all', slip: [], betsTab: 'open', open: {}, tips: {}, sheet: null, away: null, playStart: Date.now(), lastCheck: Date.now(), chartRange: 'week', intro: false },
-  peer: null,
+  peer: null, jackpot: null,
 };
 
 let store = null;

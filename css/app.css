@@ -550,3 +550,30 @@ main.from-l { animation: from-l .22s cubic-bezier(.2, .9, .25, 1); }
 .bead { width: 20px; height: 20px; border-radius: 50%; font: 800 10px/20px var(--mono); text-align: center; color: #fff; opacity: .7; }
 .bead.P { background: #1d6fa8; } .bead.B { background: #a8323a; } .bead.T { background: #1d7a4f; }
 .bead.now { opacity: 1; box-shadow: 0 0 0 1.5px var(--volt); }
+
+/* Slots: plain reels, ready for a visual module to replace. */
+.slots .tabs.sm button { font-size: 12px; padding: 6px 10px; }
+.reels { display: grid; gap: 6px; margin: 10px 0 4px; padding: 8px; border-radius: 14px; background: rgba(0, 0, 0, .28); border: 1px solid var(--line); }
+.reels.r3 { grid-template-columns: repeat(3, 1fr); }
+.reels.r5 { grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.reel { display: flex; flex-direction: column; gap: 4px; }
+.sym { display: flex; align-items: center; justify-content: center; height: 46px; border-radius: 9px; background: rgba(255, 255, 255, .03); font-size: 26px; line-height: 1; opacity: .55; }
+.reels.r5 .sym { height: 40px; font-size: 21px; }
+.sym.line { opacity: 1; background: rgba(255, 255, 255, .06); }
+.sym.s-7 { color: var(--red); font: 900 28px/1 var(--mono); }
+.sym.s-B, .sym.s-BB { font: 800 11px/1.1 var(--mono); letter-spacing: .04em; color: var(--tx); text-align: center; padding: 0 4px; }
+.sym.s-A, .sym.s-K, .sym.s-Q, .sym.s-J, .sym.s-T { font: 800 17px/1 var(--mono); color: var(--tx2); }
+.sym.s-blank::after { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--line-top); }
+.sym.hit { opacity: 1; box-shadow: 0 0 0 2px var(--volt), 0 0 12px rgba(200, 255, 80, .4); }
+.dial { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin: 8px 0 2px; }
+.dial span { text-align: center; padding: 6px 0; border-radius: 8px; background: rgba(255, 255, 255, .05); font: 700 12px/1 var(--mono); color: var(--tx2); }
+.dial span.on { background: var(--gold); color: #1a1200; }
+.pot { margin: 8px 0 2px; padding: 10px 12px; border-radius: 12px; background: rgba(255, 200, 69, .08); border: 1px solid rgba(255, 200, 69, .35); }
+.pot > div:first-child { display: flex; align-items: baseline; justify-content: space-between; }
+.pot .k { font: 600 12px/1.3 var(--mono); color: var(--tx2); }
+.pot b { font-size: 22px; color: var(--gold); }
+.paytable { margin-top: 10px; }
+.paytable .k { font: 600 12px/1.3 var(--mono); color: var(--tx2); margin-bottom: 4px; }
+.paytable table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.paytable td { padding: 3px 0; border-bottom: 1px solid var(--line); color: var(--tx2); }
+.paytable td.num { text-align: right; color: var(--tx); padding-left: 8px; }
