@@ -140,14 +140,30 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   await sleep(2600);
   assert.ok(S.ledger.some((e) => e.kind === 'plinko'), 'plinko result saved');
 
-  // Blackjack: deal a hand and stand until it ends.
+  // Blackjack on Gemini's table: add a chip, deal, stand until the hand ends.
   await click(byText('.tabs button', 'Blackjack'));
-  await click(byText('button.btn', 'Deal'));
-  await sleep(200);
-  for (let i = 0; i < 6 && byText('button', 'Stand'); i++) { await click(byText('button', 'Stand')); await sleep(200); }
-  assert.ok($$('.pcard').length >= 4, 'cards on the table');
+  const felt = $('.hb-bj-root');
+  assert.ok(felt, 'the blackjack table is up');
+  assert.equal($$('main').length, 1, 'the table brings no second <main>');
+  await click($('[data-chip="5"]'));
+  assert.match($('[data-el="bet"]').textContent, /^15$/, 'a 5 chip adds to the 10 T bet');
+  await click($('[data-action="deal"]'));
+  for (let i = 0; i < 60 && !$('[data-panel="result"].is-active'); i++) {
+    const stand = $('[data-panel="playing"].is-active [data-action="stand"]');
+    if (stand && !stand.disabled) await click(stand); else await sleep(150);
+  }
+  assert.ok($('[data-panel="result"].is-active'), 'the hand finished');
+  assert.ok($$('.hb-card').length >= 4, 'cards on the table');
+  assert.ok($('.hb-result-banner.is-show'), 'the result shows');
   assert.ok(S.ledger.some((e) => e.kind === 'casino' && e.game === 'bj' && e.rounds === 1), 'hand recorded');
   assert.equal(S.me.stats.bjRounds, 1);
+  (await import('../js/ui/state.js')).changed('me'); await sleep(80);
+  assert.equal($('.hb-bj-root'), felt, 'a redraw keeps the same table');
+  await click($('[data-action="rebet"]'));
+  await sleep(100);
+  assert.ok($('[data-panel="betting"].is-active'), 'Same Bet goes back to betting');
+  assert.match($('[data-el="bet"]').textContent, /^15$/, 'with the same bet');
+  assert.equal($$('.hb-card').length, 0, 'and a clear table');
 
   // Roulette: put chips on 17 and on red, then spin.
   await click(byText('.tabs button', 'Roulette'));
