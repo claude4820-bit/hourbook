@@ -18,7 +18,7 @@ import { signInPlace, signInError } from './ui/signin.js';
 import { casinoBusy, refreshPot } from './ui/casino.js';
 import { onPlay as winsOnPlay } from './ui/wins.js';
 import { onPlay as lobbyOnPlay } from './ui/lobby.js';
-import { ambient, startVfx, payFlight, markWin, forgetWin } from './ui/vfx.js';
+import { ambient, startVfx, payFlight, markWin, forgetWin, stampTicket } from './ui/vfx.js';
 import { payRate, steady, START_BALANCE } from './core/wallet.js';
 import { startOfLocalDay, nextLocalMidnight, localDateKey, HOUR } from './core/time.js';
 import { T, T1, hours } from './ui/format.js';
@@ -180,6 +180,7 @@ function cheerWins() {
     if (b.status === 'won') {
       markWin();
       confetti();
+      stampTicket({ kind: 'won', title, line: `Paid ${T(b.payout)}` });
       toast(`Winner. ${title} paid ${T(b.payout)}.`, null, 4200, 'win');
     } else if (b.status === 'lost') {
       // Quiet and plain: no sound, no shake, no red.
@@ -379,7 +380,7 @@ const navState = () => { const { open, duelsWaiting } = navCounts(); return `${S
 
 function nav() {
   const { open, duelsWaiting } = navCounts();
-  return h('nav.bot', TABS.map(([k, label]) => h(`button${S.ui.tab === k ? '.on' : ''}`, { onclick: () => go(k) },
+  return h('nav.bot', TABS.map(([k, label]) => h(`button${S.ui.tab === k ? '.on' : ''}`, { 'data-tab': k, onclick: () => go(k) },
     icon(k),
     k === 'bets' && open ? h('span.badge', String(open)) : null,
     k === 'play' && duelsWaiting ? h('span.badge', String(duelsWaiting)) : null,

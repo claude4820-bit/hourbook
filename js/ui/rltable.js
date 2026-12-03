@@ -277,6 +277,11 @@ function injectStyles() {
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   overflow: hidden;
+  transition: box-shadow 0.45s ease, border-color 0.45s ease;
+}
+.hbr-root[data-phase="spinning"] .hbr-wheel-card {
+  border-color: rgba(0, 229, 255, 0.28);
+  box-shadow: 0 0 34px rgba(0, 229, 255, 0.14), inset 0 0 40px rgba(0, 229, 255, 0.05);
 }
 .hbr-wheel-wrap {
   position: relative;
@@ -678,7 +683,7 @@ function injectStyles() {
 
 @media (prefers-reduced-motion: reduce) {
   .hbr-chip-badge { animation: none; }
-  .hbr-cell, .hbr-btn, .hbr-chip-btn, .hbr-banner { transition: none; }
+  .hbr-cell, .hbr-btn, .hbr-chip-btn, .hbr-banner, .hbr-wheel-card { transition: none; }
 }
 `;
   document.head.appendChild(style);
@@ -714,6 +719,37 @@ function createWheelEngine(canvas, getReducedMotion) {
   let rafId = null;
   let spinCancel = null;
   let idleLastTs = 0;
+
+  // Light on the wheel (looks only, never which pocket): the track diamonds light up as the ball
+  // runs past them, the ball carries a soft halo, and as it slows the rest of the wheel dims so the
+  // eye follows the ball in. When it drops, one ring pings out of its pocket, the same for every
+  // result, win or not. Reduced motion skips all of it.
+  let spinProgress = 0; // 0..1 through the current spin
+  let pingStart = 0; // performance.now() when the landing ring began, 0 when there is none
+  const PING_MS = 760;
+  let glow = null; // one soft light, drawn once and stamped (false where it can't be made)
+  function glowSprite() {
+    if (glow !== null) return glow;
+    glow = false;
+    try {
+      const c = document.createElement('canvas');
+      c.width = c.height = 64;
+      const g = c.getContext ? c.getContext('2d') : null;
+      if (g) {
+        const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+        grd.addColorStop(0, 'rgba(255, 255, 255, 1)');
+        grd.addColorStop(0.28, 'rgba(150, 240, 255, 0.55)');
+        grd.addColorStop(1, 'rgba(0, 229, 255, 0)');
+        g.fillStyle = grd;
+        g.fillRect(0, 0, 64, 64);
+        glow = c;
+      }
+    } catch { glow = false; }
+    return glow;
+  }
+  const smoothstep = (x) => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k); };
+  /** Shortest turn between two angles, in radians (0..PI). */
+  const apart = (a, b) => { const d = Math.abs(((a - b) % TWO_PI + TWO_PI) % TWO_PI); return Math.min(d, TWO_PI - d); };
 
   function resize() {
     const rect = canvas.getBoundingClientRect();
@@ -864,6 +900,18 @@ function createWheelEngine(canvas, getReducedMotion) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, w);
 
+    // Light for this frame. `near` climbs from 0 to 1 as the ball slows and drops toward the pockets,
+    // then fades with the landing ring.
+    const now = performance.now();
+    const lit = !getReducedMotion();
+    let ping = 0;
+    if (pingStart) {
+      ping = (now - pingStart) / PING_MS;
+      if (ping >= 1 || !lit) { pingStart = 0; ping = 0; }
+    }
+    const near = !lit ? 0 : isSpinning ? smoothstep((spinProgress - 0.5) / 0.34) : (pingStart ? 1 - smoothstep(ping) : 0);
+    const sprite = lit ? glowSprite() : false;
+
     // --- Outer ambient bezel ---
     const bezelGrad = ctx.createRadialGradient(cx, cy, R * 0.82, cx, cy, R);
     bezelGrad.addColorStop(0, '#121824');
@@ -878,7 +926,12 @@ function createWheelEngine(canvas, getReducedMotion) {
     ctx.beginPath();
     ctx.arc(cx, cy, R - 1, 0, TWO_PI);
     ctx.lineWidth = 1.6;
-    if (rimTone === 'spin') ctx.strokeStyle = 'rgba(0, 229, 255, 0.62)';
+    if (rimTone === 'spin' && lit && isSpinning) {
+      // A heartbeat on the rim that slows down with the wheel and grows brighter near the end.
+      const beat = 0.5 + 0.5 * Math.sin((now / 1000) * (10 - 6 * near));
+      ctx.lineWidth = 1.6 + 1.6 * near;
+      ctx.strokeStyle = `rgba(0, 229, 255, ${(0.42 + 0.4 * beat * (0.5 + 0.5 * near)).toFixed(3)})`;
+    } else if (rimTone === 'spin') ctx.strokeStyle = 'rgba(0, 229, 255, 0.62)';
     else if (rimTone === 'win') ctx.strokeStyle = 'rgba(184, 255, 44, 0.72)';
     else if (rimTone === 'loss') ctx.strokeStyle = 'rgba(154, 167, 188, 0.35)';
     else ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
@@ -914,6 +967,20 @@ function createWheelEngine(canvas, getReducedMotion) {
       ctx.fillStyle = d % 2 === 0 ? 'rgba(205, 218, 240, 0.45)' : 'rgba(0, 229, 255, 0.32)';
       ctx.fill();
       ctx.restore();
+      // Each diamond lights as the ball runs past it; at rest they twinkle very faintly.
+      if (sprite) {
+        const pass = isSpinning ? Math.exp(-((apart(a, ballAngle) / 0.32) ** 2)) * (1 - 0.5 * near) : 0;
+        const rest = 0.07 * (0.5 + 0.5 * Math.sin(now / 1100 + d * 1.7));
+        const alpha = Math.max(pass * 0.9, rest);
+        if (alpha > 0.02) {
+          const s = R * (0.1 + 0.08 * pass);
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = alpha;
+          ctx.drawImage(sprite, dx - s, dy - s, s * 2, s * 2);
+          ctx.globalAlpha = 1;
+          ctx.globalCompositeOperation = 'source-over';
+        }
+      }
     }
 
     // --- Rotating 38-pocket rotor ---
@@ -925,6 +992,20 @@ function createWheelEngine(canvas, getReducedMotion) {
     if (face) ctx.drawImage(face, -w / 2, -w / 2, w, w);
     else drawRotor(ctx, R);
     ctx.restore(); // end wheel rotation
+
+    // --- Spotlight: as the ball slows, everything but the ball's corner of the wheel dims ---
+    const bDist = R * ballRadiusRatio;
+    const ballX = cx + Math.cos(ballAngle) * bDist;
+    const ballY = cy + Math.sin(ballAngle) * bDist;
+    if (near > 0.01) {
+      const dim = ctx.createRadialGradient(ballX, ballY, R * 0.16, ballX, ballY, R * 1.25);
+      dim.addColorStop(0, 'rgba(3, 5, 9, 0)');
+      dim.addColorStop(1, `rgba(3, 5, 9, ${(0.5 * near).toFixed(3)})`);
+      ctx.beginPath();
+      ctx.arc(cx, cy, R, 0, TWO_PI);
+      ctx.fillStyle = dim;
+      ctx.fill();
+    }
 
     // --- Ball trail (during fast outer orbit) ---
     if (isSpinning && ballTrail.length > 1) {
@@ -946,6 +1027,16 @@ function createWheelEngine(canvas, getReducedMotion) {
     const bx = cx + Math.cos(ballAngle) * ballDist;
     const by = cy + Math.sin(ballAngle) * ballDist;
 
+    // Halo that travels with the ball while it's in play
+    if (sprite && isSpinning) {
+      const s = bR * (3.2 + 1.6 * near);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.3 + 0.3 * near;
+      ctx.drawImage(sprite, bx - s, by - s, s * 2, s * 2);
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+    }
+
     // Soft pocket shadow under ball
     ctx.beginPath();
     ctx.arc(bx + 1.2, by + 1.8, bR * 1.08, 0, TWO_PI);
@@ -961,6 +1052,18 @@ function createWheelEngine(canvas, getReducedMotion) {
     ctx.arc(bx, by, bR, 0, TWO_PI);
     ctx.fillStyle = ballGrad;
     ctx.fill();
+
+    // Landing ring: one ping out of the pocket in the pocket's own colour, for every result.
+    if (ping > 0 && landedPocket) {
+      const c = getPocketColor(landedPocket);
+      const rgb = c === 'green' ? '59, 232, 146' : c === 'red' ? '255, 100, 127' : '228, 235, 247';
+      const e = 1 - Math.pow(1 - ping, 3);
+      ctx.beginPath();
+      ctx.arc(bx, by, bR * (1.4 + 7 * e), 0, TWO_PI);
+      ctx.lineWidth = 2.4 * (1 - ping) + 0.4;
+      ctx.strokeStyle = `rgba(${rgb}, ${(0.75 * (1 - ping)).toFixed(3)})`;
+      ctx.stroke();
+    }
 
     // --- Stationary Center HUD Hub ---
     const hubR = R * 0.31;
@@ -1016,7 +1119,7 @@ function createWheelEngine(canvas, getReducedMotion) {
       if (!canvas.isConnected || !visible) return;
       if (!isSpinning && !getReducedMotion()) {
         // A slow drift needs no more than about 30 frames a second.
-        if (ts - lastIdleDraw >= 32) {
+        if (pingStart || ts - lastIdleDraw >= 32) { // the landing ring runs at full speed
           const dt = Math.min((ts - idleLastTs) / 1000, 0.05);
           idleLastTs = ts;
           lastIdleDraw = ts;
@@ -1107,6 +1210,8 @@ function createWheelEngine(canvas, getReducedMotion) {
     resultGlow = 0;
     rimTone = 'spin';
     ballTrail = [];
+    spinProgress = 0;
+    pingStart = 0;
 
     return new Promise((resolve) => {
       let aborted = false;
@@ -1121,6 +1226,7 @@ function createWheelEngine(canvas, getReducedMotion) {
       const step = (now) => {
         if (aborted) return;
         const t = Math.max(0, Math.min(1, (now - startTime) / duration));
+        spinProgress = t;
         const curWheel = wheelStart + (wheelEnd - wheelStart) * easeWheel(t);
         wheelAngle = curWheel;
 
@@ -1171,6 +1277,7 @@ function createWheelEngine(canvas, getReducedMotion) {
           resultGlow = 1;
           rimTone = 'idle';
           spinCancel = null;
+          pingStart = reduced ? 0 : performance.now();
           draw();
           startIdleLoop();
           resolve({

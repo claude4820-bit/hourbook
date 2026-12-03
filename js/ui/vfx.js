@@ -217,3 +217,64 @@ export function growFrom(el) {
   });
   return el;
 }
+
+// ---------- the ticket stamp: a bet placed, a bet that won ----------
+
+const navTab = (tab) => document.querySelector(`nav.bot [data-tab="${tab}"]`);
+
+/**
+ * A small glass ticket rises in the middle of the screen, a stamp lands on it, and then it
+ * either slides down into My Bets (a bet just placed) or fades where it is (a bet that won).
+ * Losses and refunds get no ticket: their calm toast already says it. title and line are short
+ * texts the app already shows. Taps go straight through it. Returns false when nothing plays.
+ */
+export function stampTicket({ kind = 'placed', title = '', line = '' } = {}) {
+  if (reduced() || !globalThis.document?.body) return false;
+  const won = kind === 'won';
+  const stamp = h('span.tstamp', won ? 'Won' : 'Placed');
+  const ink = h('span.tink');
+  const card = h(`div.ticket${won ? '.won' : ''}`, { 'aria-hidden': 'true' },
+    h('div.tt', title), h('div.tl.num', line), h('div.tperf'), ink, stamp);
+  if (typeof card.animate !== 'function') return false;
+  document.body.append(card);
+  const ease = 'cubic-bezier(.2, .9, .3, 1)';
+  card.animate([
+    { transform: 'perspective(600px) translateY(26px) scale(.86) rotateX(28deg)', opacity: 0 },
+    { transform: 'perspective(600px) translateY(0) scale(1) rotateX(0)', opacity: 1 },
+  ], { duration: 280, easing: ease, fill: 'both' });
+  stamp.animate([
+    { transform: 'rotate(-13deg) scale(2.3)', opacity: 0 },
+    { transform: 'rotate(-9deg) scale(.9)', opacity: 1, offset: 0.72 },
+    { transform: 'rotate(-9deg) scale(1)', opacity: 1 },
+  ], { duration: 300, delay: 240, easing: 'cubic-bezier(.3, .1, .5, 1)', fill: 'both' });
+  ink.animate([
+    { transform: 'scale(.4)', opacity: 0 },
+    { transform: 'scale(.6)', opacity: 0.9, offset: 0.1 },
+    { transform: 'scale(1.7)', opacity: 0 },
+  ], { duration: 520, delay: 450, easing: 'ease-out', fill: 'both' });
+  // The thump of the stamp landing.
+  card.animate([
+    { transform: 'translateY(0) scale(1)' },
+    { transform: 'translateY(3px) scale(.985)', offset: 0.35 },
+    { transform: 'translateY(0) scale(1)' },
+  ], { duration: 200, delay: 460, easing: 'ease-out', composite: 'add' });
+
+  const to = won ? null : navTab('bets')?.getBoundingClientRect?.();
+  const r = card.getBoundingClientRect();
+  const out = to?.width
+    ? [
+      { transform: 'translate(0, 0) scale(1)', opacity: 1 },
+      { transform: `translate(${(to.left + to.width / 2 - (r.left + r.width / 2)).toFixed(1)}px, ${(to.top + to.height / 2 - (r.top + r.height / 2)).toFixed(1)}px) scale(.14)`, opacity: 0.2 },
+    ]
+    : [{ transform: 'translateY(0)', opacity: 1 }, { transform: 'translateY(-14px)', opacity: 0 }];
+  const leave = card.animate(out, { duration: to?.width ? 420 : 380, delay: won ? 1350 : 1050, easing: 'cubic-bezier(.5, 0, .7, .4)', fill: 'forwards' });
+  const done = () => {
+    card.remove();
+    const btn = to?.width ? navTab('bets') : null;
+    if (btn) { btn.classList.add('got'); setTimeout(() => btn.classList.remove('got'), 520); }
+  };
+  leave.onfinish = done;
+  leave.oncancel = () => card.remove();
+  setTimeout(() => card.isConnected && card.remove(), 3000); // a hidden page may never finish it
+  return true;
+}

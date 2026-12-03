@@ -20,5 +20,20 @@
   <div id="app"><div class="gate boot"><div class="boot-brand"><span class="mark"><span><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M9.5 2.5h5"/></svg></span></span><h1>HOUR<span style="color:#b8ff2c">BOOK</span></h1></div><div class="boot-bar"><i></i></div><p>Loading…</p></div></div>
   <noscript><p style="padding:24px">Hourbook needs JavaScript turned on.</p></noscript>
   <script type="module" src="js/app.js"></script>
+  <script>
+    // If the app hasn't started after 12 seconds (a bad connection, or a deploy still spreading out),
+    // offer a reload instead of leaving "Loading…" up forever.
+    setTimeout(function () {
+      var p = document.querySelector('#app .boot p');
+      if (!p) return;
+      p.textContent = 'Taking longer than usual. ';
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = 'Try again';
+      b.style.cssText = 'color:#b8ff2c;font:inherit;font-weight:700;text-decoration:underline;background:none;border:0;padding:0;cursor:pointer';
+      b.onclick = function () { location.reload(); };
+      p.appendChild(b);
+    }, 12000);
+  </script>
 </body>
 </html>
