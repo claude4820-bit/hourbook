@@ -147,6 +147,29 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   assert.ok(S.ledger.some((e) => e.kind === 'casino' && e.game === 'baccarat' && e.rounds === 1), 'baccarat hand recorded');
   assert.equal(S.me.stats.baccaratRounds, 1);
 
+  // Slots: one spin on each machine, and Vault Rush adds to the shared jackpot.
+  await click(byText('.tabs button', 'Slots'));
+  assert.ok($('.reels.r3'), 'Fruit Stand reels');
+  assert.ok($('.paytable table'), 'paytable shown');
+  for (const name of ['Fruit Stand', 'Coral Coast', 'Comet Dial', 'Vault Rush']) {
+    await click(byText('.slots .tabs button', name));
+    await click(byText('button.btn', 'Spin'));
+    await sleep(200);
+  }
+  assert.ok($('.reels.r3'), 'Vault Rush reels');
+  assert.ok($('[data-pot]'), 'jackpot shown');
+  for (const g of ['fruit', 'coral', 'comet', 'vault']) {
+    assert.equal(S.me.stats[`${g}Rounds`], 1, `${g} spin counted`);
+    assert.ok(S.ledger.some((e) => e.kind === 'casino' && e.game === g), `${g} spin recorded`);
+  }
+  assert.ok(S.jackpot.pot >= 250, 'the pot holds at least its seed');
+  const potEl = $('[data-pot]');
+  S.jackpot = { ...S.jackpot, pot: 999.5 };
+  (await import('../js/ui/state.js')).changed('jackpot');
+  await sleep(60);
+  assert.equal($('[data-pot]'), potEl, 'the jackpot updates without redrawing the table');
+  assert.equal(potEl.textContent, '999.5 T');
+
   // 1v1: send a Clash Royale challenge.
   const send = byText('button.btn', 'Challenge');
   if (send) { await click(send); await sleep(300); assert.ok(S.duels.length >= 1, 'duel created'); }

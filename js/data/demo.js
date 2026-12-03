@@ -5,6 +5,7 @@ import { newWallet, applyDelta, START_BALANCE } from '../core/wallet.js';
 import { settleBet } from '../core/settle.js';
 import { localDateKey, HOUR } from '../core/time.js';
 import { noVig } from '../core/odds.js';
+import { JACKPOT } from '../core/slots.js';
 
 const KEY = 'hourbook-demo-v2';
 const RAM = { uid: 'ram', name: 'Ram' };
@@ -228,6 +229,25 @@ export function createDemoStore() {
       if (round) st[`${game}Rounds`] = (st[`${game}Rounds`] || 0) + 1;
       save(); publish(['me', 'ledger']);
     }),
+    vault: ({ stake, payout, contribution, share, hit }) => later(() => {
+      const j = data.jackpot || (data.jackpot = { pot: JACKPOT.seed, seed: JACKPOT.seed });
+      const pot = j.pot + contribution;
+      const won = hit ? Math.round(pot * share * 100) / 100 : 0;
+      credit(payout + won - stake, 'casino', { game: 'vault', rounds: 1 });
+      const st = data.me.stats;
+      st.casinoStaked = (st.casinoStaked || 0) + stake; st.casinoReturned = (st.casinoReturned || 0) + payout + won;
+      st.vaultRounds = (st.vaultRounds || 0) + 1;
+      if (won) { st.jackpots = (st.jackpots || 0) + 1; j.lastWin = { uid: ME, name: 'You', amount: won, ts: Date.now() }; }
+      j.pot = Math.round(Math.max(j.seed, pot - won) * 100) / 100;
+      S.jackpot = { ...j };
+      save(); publish(['me', 'ledger', 'jackpot']);
+      return won;
+    }),
+    watchJackpot() {
+      if (S.jackpot) return;
+      if (!data.jackpot) data.jackpot = { pot: JACKPOT.seed, seed: JACKPOT.seed };
+      S.jackpot = { ...data.jackpot }; changed('jackpot');
+    },
     createDuel: ({ stake, kind, label }) => later(() => {
       credit(-stake, 'duel');
       data.duels.unshift({ id: `d${Date.now()}`, kind, label, stake, by: { uid: ME, name: 'You' }, status: 'open', claims: {}, paid: {}, createdAt: Date.now() });

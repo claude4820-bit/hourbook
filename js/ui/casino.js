@@ -9,6 +9,7 @@ import { label, red } from '../core/cards.js';
 import * as BJ from '../core/blackjack.js';
 import * as RL from '../core/roulette.js';
 import * as BC from '../core/baccarat.js';
+import * as SL from '../core/slots.js';
 
 const show = () => changed('casino');
 
@@ -296,8 +297,139 @@ function baccaratCard() {
       `Hands: ${st.baccaratRounds || 0}. Player 1:1. Banker 1:1, but a Banker win with a three-card 7 is a push. Tie 8:1, and Player and Banker bets push on a tie. Panda 8: Player wins with a three-card 8, 25:1. Dragon 7: Banker wins with a three-card 7, 40:1. Pairs: the first two cards match, 11:1. Bets stay on the table between hands.`));
 }
 
+// ---------- Slots ----------
+// Four machines. The engine picks every stop; this only draws the reels and moves T.
+// A visual module can replace slotReels() later: it gets the machine, the grid and the winning cells.
+const SL_KEY = 'hourbook-slots';
+const L = { machine: 'fruit', stakes: {}, result: null, busy: false };
+try { Object.assign(L, JSON.parse(localStorage.getItem(SL_KEY) || '{}'), { busy: false, result: null }); } catch { /* fresh */ }
+if (!SL.MACHINES[L.machine]) L.machine = 'fruit';
+function saveSL() { try { localStorage.setItem(SL_KEY, JSON.stringify({ machine: L.machine, stakes: L.stakes })); } catch { /* private mode */ } }
+const slStake = (id = L.machine) => L.stakes[id] || SL.MACHINES[id].stakes[id === 'vault' ? 1 : 0];
+
+const GLYPH = {
+  fruit: { 7: '7', BB: 'BAR BAR', B: 'BAR', BL: '🔔', GR: '🍇', LM: '🍋', CH: '🍒', '-': '' },
+  coral: { W: '🌊', S: '🦪', OC: '🐙', TU: '🐢', FI: '🐠', CR: '🦀', A: 'A', K: 'K', Q: 'Q', J: 'J', T: '10' },
+  comet: { RO: '🚀', PN: '🪐', MO: '🌙', ST: '⭐', CO: '☄️', '-': '' },
+  vault: { VA: '🔐', GM: '💎', BG: '💰', CN: '🪙', KY: '🔑', '-': '' },
+};
+/** T with cents when there are any: line bets on Coral Coast come in twentieths. */
+const T2 = (x) => `${(Math.round(x * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })} T`;
+
+async function slSpin() {
+  const id = L.machine, stake = slStake();
+  if (L.busy || !canStake(stake)) return;
+  L.busy = true; L.result = null; show();
+  const r = SL.spin(id, stake);
+  try {
+    if (id === 'vault') {
+      const won = await db().vault({ stake, payout: r.payout, contribution: r.contribution, share: r.share, hit: r.jackpot });
+      L.result = { ...r, won };
+    } else {
+      await db().casino(id, { stake, payout: r.payout, round: true });
+      L.result = r;
+    }
+  } catch { toast('That spin didn\'t go through. Check your connection.'); }
+  L.busy = false; saveSL(); show();
+}
+
+/** The cells to light up: winning line cells and, on Coral Coast, the chests that paid. */
+function hitCells(r) {
+  const hits = new Set();
+  if (!r) return hits;
+  if (r.id === 'coral') {
+    for (const l of r.lines) for (let reel = 0; reel < l.n; reel++) hits.add(`${reel},${l.rows[reel]}`);
+    if (r.scatters >= 3) r.grid.forEach((col, reel) => col.forEach((s, row) => { if (s === 'S') hits.add(`${reel},${row}`); }));
+  } else if (r.payout > 0 || r.jackpot) r.grid.forEach((_, reel) => hits.add(`${reel},1`));
+  return hits;
+}
+
+function slotReels(id, r) {
+  const m = SL.MACHINES[id];
+  const grid = r?.grid || m.reels.map((strip) => [0, 1, 2].map((k) => strip[k % strip.length]));
+  const hits = hitCells(r);
+  return h(`div.reels.r${grid.length}`, { 'data-machine': id },
+    grid.map((col, reel) => h('div.reel', col.map((s, row) => h('span.sym', {
+      class: [id === 'coral' || row === 1 ? 'line' : '', hits.has(`${reel},${row}`) ? 'hit' : '', `s-${s === '-' ? 'blank' : s}`].join(' ').trim(),
+      'data-reel': reel, 'data-row': row, title: m.syms[s] || '',
+    }, GLYPH[id][s] ?? s)))));
+}
+
+function winName(id, line) {
+  const m = SL.MACHINES[id];
+  const [a, b, c] = line;
+  if (a === b && b === c && a !== '-') return `${m.syms[a]} x3`;
+  if (id === 'fruit') {
+    if ([a, b, c].every((s) => s === 'B' || s === 'BB')) return 'Any three bars';
+    return a === 'CH' && b === 'CH' ? 'Cherry, Cherry' : 'Cherry on the first reel';
+  }
+  if (id === 'comet') return 'Three space symbols';
+  return line.filter((s) => s === 'VA').length === 2 ? 'Two Vaults' : 'One Vault';
+}
+
+function slResultLine(r) {
+  const back = r.payout + (r.won || 0);
+  const net = back - r.stake;
+  const tail = net > 0 ? ` You won ${T2(net)}.` : net === 0 ? ' Your bet came back.' : back > 0 ? ` ${T2(back)} came back.` : '';
+  let head = 'Not this spin.';
+  if (r.won) head = `Jackpot! ${T2(r.won)} from the shared pot.`;
+  else if (r.jackpot) head = 'Three Vaults!';
+  else if (r.dial) head = `Comet! The Prize Dial landed on ${r.dial.mult}x.`;
+  else if (r.id === 'coral') {
+    const parts = [];
+    if (r.lines.length) parts.push(`${r.lines.length} line${r.lines.length > 1 ? 's' : ''} paid`);
+    if (r.scatters >= 3) parts.push(`${r.scatters} Pearl Chests`);
+    if (r.free.length) parts.push(`${r.free.length} free spins at 3x won ${T2(r.free.reduce((s, f) => s + f.win, 0))}`);
+    if (parts.length) head = `${parts.join(', ')}.`;
+  } else if (r.payout > 0) head = `${winName(r.id, r.line)}: ${r.mult}x.`;
+  return h('div', { class: net > 0 ? 'pos' : 'muted', style: { margin: '8px 0' } }, h('b', head), back > 0 ? tail : '');
+}
+
+function dialView(r) {
+  return h('div.dial', SL.DIAL.map((d, i) => h('span', { class: r.dial.seg === i ? 'on' : null }, `${d}x`)));
+}
+
+export const potText = () => T2(S.jackpot?.pot ?? SL.JACKPOT.seed);
+function potWinText() {
+  const w = S.jackpot?.lastWin;
+  if (!w) return 'Nobody has hit it yet.';
+  const who = w.uid === S.uid ? 'You' : w.name;
+  return `${who} last won ${T2(w.amount)}, ${new Date(w.ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.`;
+}
+/** Update the pot in place, so the other player's spins don't redraw the table under your finger. */
+export function refreshPot() {
+  for (const el of document.querySelectorAll('[data-pot]')) el.textContent = potText();
+  for (const el of document.querySelectorAll('[data-potwin]')) el.textContent = potWinText();
+}
+
+function slotCard() {
+  const id = L.machine, m = SL.MACHINES[id], r = L.result?.id === id ? L.result : null;
+  const stake = slStake(), st = S.me?.stats || {};
+  if (id === 'vault') db().watchJackpot?.();
+  const share = Math.min(1, stake / SL.JACKPOT.fullStake);
+  return h('div.card.table.slots',
+    h('div.tabs.sm', { style: { margin: '0 0 8px' } }, Object.entries(SL.MACHINES).map(([k, mm]) =>
+      h(`button${k === id ? '.on' : ''}`, { disabled: L.busy, onclick: () => { L.machine = k; saveSL(); show(); } }, mm.name))),
+    h('div.row', h('b', m.name), h('div.sp'), h('span.dim', { style: { fontSize: '12px' } },
+      id === 'coral' ? '5 reels · 20 lines' : '3 reels · 1 line')),
+    id === 'vault' ? h('div.pot',
+      h('div', h('span.k', 'Shared jackpot'), h('b.num', { 'data-pot': '' }, potText())),
+      h('div.dim', { style: { fontSize: '12px' } }, share >= 1 ? 'This bet wins all of it.' : `This bet wins ${share === 0.2 ? 'a fifth' : `${Math.round(share * 100)}%`} of it. 25 T wins all of it.`),
+      h('div.dim', { 'data-potwin': '', style: { fontSize: '12px' } }, potWinText())) : null,
+    slotReels(id, r),
+    r?.dial ? dialView(r) : null,
+    r ? slResultLine(r) : h('div.muted', { style: { margin: '8px 0' } }, 'Pick a bet and spin.'),
+    stakeChips(m.stakes, stake, (s) => { L.stakes = { ...L.stakes, [id]: s }; saveSL(); }),
+    h('div.acts', h('button.btn', { disabled: L.busy, onclick: slSpin }, L.busy ? 'Spinning…' : `Spin · ${T(stake)}`)),
+    h('div.paytable',
+      h('div.k', `Paytable · returns about ${(m.rtp * 100).toFixed(1)}% over time${id === 'vault' ? ', plus 3% into the jackpot' : ''}`),
+      h('table', m.table.map(([what, pays]) => h('tr', h('td', what), h('td.num', pays)))),
+      h('div.dim', { style: { fontSize: '12px', marginTop: '6px' } },
+        `Spins here: ${st[`${id}Rounds`] || 0}. ${id === 'coral' ? 'Line wins pay 3, 4 or 5 in a row from the left, times the line bet (your bet split over 20 lines). Free spins can start again.' : 'Wins are times your bet, on the middle line.'}`)));
+}
+
 // ---------- Play tabs ----------
-export const GAMES = [['plinko', 'Plinko'], ['bj', 'Blackjack'], ['roulette', 'Roulette'], ['baccarat', 'Baccarat']];
+export const GAMES = [['plinko', 'Plinko'], ['bj', 'Blackjack'], ['roulette', 'Roulette'], ['baccarat', 'Baccarat'], ['slots', 'Slots']];
 
 export function gameTabs() {
   const cur = S.ui.game || 'plinko';
@@ -309,8 +441,9 @@ export function casinoView(game) {
   if (game === 'bj') return blackjackCard();
   if (game === 'roulette') return rouletteCard();
   if (game === 'baccarat') return baccaratCard();
+  if (game === 'slots') return slotCard();
   return null;
 }
 
 /** True while a hand is in play, so the app doesn't reload itself mid-hand. */
-export function casinoBusy() { return B.busy || B.round?.phase === 'player' || R.busy || C.busy; }
+export function casinoBusy() { return B.busy || B.round?.phase === 'player' || R.busy || C.busy || L.busy; }

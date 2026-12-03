@@ -14,7 +14,7 @@ import { peerPayload } from './ui/days.js';
 import { syncNav, sheetDrag } from './ui/motion.js';
 import { startUpdates } from './ui/update.js';
 import { signInPlace, signInError } from './ui/signin.js';
-import { casinoBusy } from './ui/casino.js';
+import { casinoBusy, refreshPot } from './ui/casino.js';
 import { payRate, steady, START_BALANCE } from './core/wallet.js';
 import { startOfLocalDay, nextLocalMidnight, localDateKey, HOUR } from './core/time.js';
 import { T, T1, hours } from './ui/format.js';
@@ -407,7 +407,9 @@ function render(keys) {
   if (only('toast')) { mount(shell.toasts, toastsView()); return; }
   if (only('intro')) return;
   // Play shows nothing from game scores or the clock, so those leave it alone and a tap is never lost to a redraw.
-  const atTable = S.ui.tab === 'play' && !keys.has('all') && only('games', 'clock');
+  // The shared jackpot is updated in place for the same reason.
+  const atTable = S.ui.tab === 'play' && !keys.has('all') && only('games', 'clock', 'jackpot');
+  if (keys.has('jackpot')) refreshPot();
   if (!only('sheet', 'toast', 'tips', 'intro')) {
     mount(shell.top, header());
     if (!atTable) mount(shell.main, mainView());
