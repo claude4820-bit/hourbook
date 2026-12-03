@@ -155,6 +155,7 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   const { changed: ping } = await import('../js/ui/state.js');
   assert.deepEqual($$('.lobby .ltile .lt-name').map((el) => el.textContent), GAMES.map(([, n]) => n), 'a tile for each game, in order');
   assert.ok($('.lobby.enter'), 'the tiles rise in when Play opens');
+  assert.deepEqual($$('.lobby .ltile').map((el) => el.style.getPropertyValue('--i')), GAMES.map((g, i) => String(i)), 'the tiles rise one after another');
   assert.equal($('.lt-slots [data-pot]').textContent, potText(), 'the Slots tile shows the shared jackpot');
   assert.ok(!$('.plk-root') && !$('.lstrip'), 'no game and no strip until one is picked');
   assert.match($('.lobby').style.getPropertyValue('--t0'), /^-\d+ms$/, 'the motifs run off one clock');
