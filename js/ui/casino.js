@@ -16,6 +16,7 @@ import * as BJ from '../core/blackjack.js';
 import * as RL from '../core/roulette.js';
 import * as BC from '../core/baccarat.js';
 import * as SL from '../core/slots.js';
+import { settle as winMoment, jackpot as jackpotMoment } from './wins.js';
 
 const show = () => changed('casino');
 const T2 = (x) => `${(Math.round(x * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })} T`;
@@ -231,7 +232,7 @@ async function step() {
     await wait(480);
     return true;
   }
-  if (!V.done) { ending(r); bjControls(); }
+  if (!V.done) { ending(r); bjControls(); winMoment({ stake: r.staked, payout: r.payout }); }
   return false;
 }
 
@@ -463,6 +464,7 @@ async function rlTableSpin() {
     rlHide(0);
     rui.setHistory(R.last.map(RL.name));
     rlShowResult(res);
+    winMoment({ stake: res.staked, payout: res.payout, what: pocketName(res.pocket) });
     rAfter = true;
   } else {
     rui.setPhase('betting');
@@ -722,6 +724,7 @@ async function bcTableDeal() {
     bcHide(0);
     cui.setHistory([...C.last].reverse());
     bcShowResult(C.result);
+    winMoment({ stake: res.staked, payout: res.payout, what: bcHeadline(o) });
     cAfter = true;
   } else {
     cui.setPhase('betting');
@@ -1026,6 +1029,8 @@ async function slTableSpin() {
       if (r.dial) { slSee('.slt-dial-panel'); await sui.spinDial(r.dial.seg); }
       if (r.free?.length) await slFree(r);
       slShowResult(L.result);
+      if (won > 0) jackpotMoment({ amount: won, stake, payout: r.payout });
+      winMoment({ stake, payout: num2(r.payout + won), what: r.payout > stake ? slWhat(r) : '' });
     } catch (e) { console.error(e); }
     slHide(0);
   } else sui.showMessage('That spin didn\'t go through.', 'warn');

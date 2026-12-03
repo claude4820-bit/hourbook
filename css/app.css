@@ -620,3 +620,8 @@ button.ai:active { transform: scale(.985); }
 .paytable table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .paytable td { padding: 3px 0; border-bottom: 1px solid var(--line); color: var(--tx2); }
 .paytable td.num { text-align: right; color: var(--tx); padding-left: 8px; }
+
+/* Gemini's win overlay (winfx.js): the streak badge sits under the header, its notes above the tab bar. */
+.wfx-overlay .wfx-streak { top: calc(var(--top) + 8px); right: 14px; }
+.wfx-overlay .wfx-toast-slot { bottom: calc(var(--nav) + 18px + var(--safe-b)); }
+.wfx-overlay .wfx-ldw-chip { bottom: calc(var(--nav) + 64px + var(--safe-b)); }
