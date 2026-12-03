@@ -625,3 +625,159 @@ button.ai:active { transform: scale(.985); }
 .wfx-overlay .wfx-streak { top: calc(var(--top) + 8px); right: 14px; }
 .wfx-overlay .wfx-toast-slot { bottom: calc(var(--nav) + 18px + var(--safe-b)); }
 .wfx-overlay .wfx-ldw-chip { bottom: calc(var(--nav) + 64px + var(--safe-b)); }
+
+/* ---------- Play lobby (lobby.js): a glass tile per game with a small looping motif.
+   Every loop runs off --t0, the lobby's clock, so a redraw never makes a motif jump. ---------- */
+.lobby { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+.ltile { position: relative; display: flex; flex-direction: column; text-align: left; overflow: hidden; min-height: 166px;
+  border-radius: var(--r); border: 1px solid var(--line); border-top-color: var(--line-top);
+  background: radial-gradient(120% 90% at 50% 0%, var(--tint), transparent 64%), linear-gradient(160deg, rgba(27, 35, 50, .84), rgba(12, 16, 24, .88));
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 255, 255, .06);
+  transition: transform .18s cubic-bezier(.2, .8, .2, 1), box-shadow .18s; }
+.ltile:active { transform: scale(.965); box-shadow: 0 6px 16px rgba(0, 0, 0, .4), 0 0 0 1px var(--edge), 0 0 24px var(--tint); }
+.ltile:focus-visible, .ls:focus-visible { outline: 2px solid var(--volt); outline-offset: 2px; }
+.ltile::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, .07) 50%, transparent 62%);
+  transform: translateX(-130%); animation: lt-shine 8s ease-in-out infinite; animation-delay: calc(var(--t0, 0ms) - var(--i, 0) * 1600ms); }
+@keyframes lt-shine { 0%, 72% { transform: translateX(-130%); } 88%, 100% { transform: translateX(130%); } }
+.lt-art { position: relative; height: 96px; overflow: hidden; }
+.lt-txt { padding: 2px 12px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.lt-name { font-size: 15.5px; font-weight: 750; letter-spacing: .01em; }
+.lt-sub { font-size: 11.5px; color: var(--tx2); }
+.lobby.enter .ltile { animation: lt-in .46s cubic-bezier(.2, .8, .2, 1) backwards; animation-delay: calc(var(--i) * 55ms); }
+@keyframes lt-in { from { opacity: 0; transform: translateY(14px) scale(.97); } }
+
+.lt-plinko, .ls-plinko { --tint: rgba(184, 255, 44, .16); --edge: rgba(184, 255, 44, .42); --glow: var(--volt); }
+.lt-bj, .ls-bj { --tint: rgba(18, 170, 96, .22); --edge: rgba(60, 220, 140, .42); --glow: #4fe39a; }
+.lt-roulette, .ls-roulette { --tint: rgba(255, 59, 92, .18); --edge: rgba(255, 59, 92, .45); --glow: #ff6680; }
+.lt-baccarat, .ls-baccarat { --tint: rgba(58, 160, 255, .18); --edge: rgba(58, 160, 255, .45); --glow: #6bb8ff; }
+.lt-slots, .ls-slots { --tint: rgba(255, 200, 69, .2); --edge: rgba(255, 200, 69, .48); --glow: var(--gold); }
+
+/* Plinko: two balls take turns down a small peg triangle and light their slot. */
+.lt-plinko svg { position: absolute; left: 0; top: 6px; width: 100%; height: calc(100% - 6px); }
+.lt-plinko .pegs circle { fill: rgba(255, 255, 255, .42); }
+.lt-plinko .slots rect { fill: rgba(184, 255, 44, .16); }
+.lt-plinko .slots .s0, .lt-plinko .slots .s5 { fill: rgba(255, 200, 69, .3); }
+.lt-plinko .ball circle { fill: var(--volt); }
+.lt-plinko .ball .halo { fill: rgba(184, 255, 44, .22); }
+.lt-plinko .b1 { transform: translate(78px, 75px); animation: lt-plk-a 2.4s linear infinite; animation-delay: var(--t0, 0ms); }
+.lt-plinko .b2 { transform: translate(42px, 75px); opacity: 0; animation: lt-plk-b 2.4s linear infinite; animation-delay: calc(var(--t0, 0ms) - 1200ms); }
+.lt-plinko .slots .s4 { animation: lt-plk-hit 2.4s linear infinite; animation-delay: var(--t0, 0ms); }
+.lt-plinko .slots .s1 { animation: lt-plk-hit 2.4s linear infinite; animation-delay: calc(var(--t0, 0ms) - 1200ms); }
+@keyframes lt-plk-a {
+  0% { transform: translate(60px, -4px); opacity: 0; animation-timing-function: ease-in; }
+  6% { transform: translate(60px, 7px); opacity: 1; animation-timing-function: cubic-bezier(.45, 0, .8, 1); }
+  18% { transform: translate(54px, 19px); animation-timing-function: cubic-bezier(.45, 0, .8, 1); }
+  30% { transform: translate(60px, 31px); animation-timing-function: cubic-bezier(.45, 0, .8, 1); }
+  42% { transform: translate(66px, 43px); animation-timing-function: cubic-bezier(.45, 0, .8, 1); }
+  54% { transform: translate(72px, 55px); animation-timing-function: cubic-bezier(.45, 0, .8, 1); }
+  66%, 82% { transform: translate(78px, 75px); opacity: 1; }
+  90%, 100% { transform: translate(78px, 75px); opacity: 0; } }
+@keyframes lt-plk-b {
+  0% { transform: translate(60px, -4px); opacity: 0; animation-timing-function: ease-in; }
+  6% { transform: translate(60px, 7px); opacity: 1; animation-timing-function: cubic-bezier(.45, 0, .8, 1); }
+  18% { transform: translate(66px, 19px); animation-timing-function: cubic-bezier(.45, 0, .8, 1); }
+  30% { transform: translate(60px, 31px); animation-timing-function: cubic-bezier(.45, 0, .8, 1); }
+  42% { transform: translate(54px, 43px); animation-timing-function: cubic-bezier(.45, 0, .8, 1); }
+  54% { transform: translate(48px, 55px); animation-timing-function: cubic-bezier(.45, 0, .8, 1); }
+  66%, 82% { transform: translate(42px, 75px); opacity: 1; }
+  90%, 100% { transform: translate(42px, 75px); opacity: 0; } }
+@keyframes lt-plk-hit { 0%, 64% { fill: rgba(184, 255, 44, .16); } 68%, 84% { fill: var(--volt); } 96%, 100% { fill: rgba(184, 255, 44, .16); } }
+
+/* Blackjack: a second card is dealt onto the first, and 21 pops up. */
+.bjc { position: absolute; top: 20px; left: 50%; width: 40px; height: 56px; margin-left: -20px; border-radius: 6px;
+  background: linear-gradient(160deg, #fbf8f1, #e4ddce); box-shadow: 0 6px 14px rgba(0, 0, 0, .45); color: #11151c; }
+.bjc b { position: absolute; top: 5px; left: 6px; font: 800 12px/1 system-ui, sans-serif; }
+.bjc i { position: absolute; inset: 0; display: grid; place-items: center; padding-top: 8px; font: normal 22px/1 system-ui, sans-serif; }
+.bjc .r, .bjc.c2 b { color: #d7263d; }
+.bjc.c1 { transform: translateX(-15px) rotate(-10deg); }
+.bjc.c2 { transform: translateX(15px) rotate(9deg); animation: lt-deal 3s cubic-bezier(.2, .8, .25, 1) infinite; animation-delay: var(--t0, 0ms); }
+@keyframes lt-deal { 0%, 8% { transform: translate(90px, -70px) rotate(50deg); opacity: 0; } 12% { opacity: 1; }
+  30%, 84% { transform: translateX(15px) rotate(9deg); opacity: 1; } 94%, 100% { transform: translate(15px, -6px) rotate(9deg); opacity: 0; } }
+.bj21 { position: absolute; right: 12px; top: 12px; padding: 4px 6px; border-radius: 999px; font: 800 11.5px/1 var(--mono);
+  color: var(--volt-ink); background: var(--volt); box-shadow: 0 0 16px rgba(184, 255, 44, .5); animation: lt-21 3s ease-out infinite; animation-delay: var(--t0, 0ms); }
+@keyframes lt-21 { 0%, 30% { transform: scale(0); opacity: 0; } 36% { transform: scale(1.18); opacity: 1; } 42%, 84% { transform: scale(1); opacity: 1; } 94%, 100% { transform: scale(.6); opacity: 0; } }
+
+/* Roulette: the wheel turns and a ball runs round it and drops into a pocket. */
+.rlw { position: absolute; left: 50%; top: 50%; width: 80px; height: 80px; margin: -40px 0 0 -40px; border-radius: 50%;
+  box-shadow: 0 0 0 3px rgba(255, 200, 69, .45), 0 8px 22px rgba(0, 0, 0, .5), 0 0 28px rgba(255, 59, 92, .25); }
+.rlw-ring { position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(from -4.737deg, #12a05a 0 9.474deg, transparent 0 180deg, #12a05a 0 189.474deg, transparent 0),
+    repeating-conic-gradient(from 4.737deg, #c8203f 0 9.474deg, #11141b 0 18.947deg);
+  animation: lt-spin 12s linear infinite; animation-delay: var(--t0, 0ms); }
+@keyframes lt-spin { to { transform: rotate(360deg); } }
+.rlw-hub { position: absolute; inset: 16px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #3a2c1a, #15100a 70%);
+  box-shadow: inset 0 0 0 2px rgba(255, 200, 69, .5), 0 0 0 3px rgba(10, 12, 16, .85); }
+.rlw-hub::after { content: ""; position: absolute; inset: 15px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #ffe08a, #b8891c); }
+.rlb { position: absolute; inset: 0; transform: rotate(-45deg); animation: lt-ball 6s cubic-bezier(.1, .62, .22, 1) infinite; animation-delay: var(--t0, 0ms); }
+.rlb i { position: absolute; left: 50%; top: 4px; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff, #c9d1dc); box-shadow: 0 0 6px rgba(255, 255, 255, .7); }
+@keyframes lt-ball { 0% { transform: rotate(0deg); } 72% { transform: rotate(-1485deg); animation-timing-function: linear; } 100% { transform: rotate(-1440deg); } }
+
+/* Baccarat: Player's card turns over, then Banker's, and Player's side lights. */
+.bcrow { position: absolute; left: 0; right: 0; top: 12px; display: flex; justify-content: center; gap: 12px; perspective: 600px; }
+.bcc { width: 40px; height: 56px; }
+.bcc .in { position: relative; width: 100%; height: 100%; transform-style: preserve-3d;
+  animation: lt-flip-p 4s cubic-bezier(.3, .7, .3, 1) infinite; animation-delay: var(--t0, 0ms); }
+.bcc.b .in { animation-name: lt-flip-b; }
+.bcc .f, .bcc .k { position: absolute; inset: 0; border-radius: 6px; -webkit-backface-visibility: hidden; backface-visibility: hidden; box-shadow: 0 6px 14px rgba(0, 0, 0, .45); }
+.bcc .f { display: grid; place-items: center; background: linear-gradient(160deg, #fbf8f1, #e4ddce); color: #d7263d; }
+.bcc .f b { font: 800 21px/1 system-ui, sans-serif; }
+.bcc .f i { position: absolute; top: 5px; left: 6px; font: normal 10px/1 system-ui, sans-serif; }
+.bcc .k { transform: rotateY(180deg); border: 2px solid #e9e3d4; background: repeating-linear-gradient(45deg, #1d3d8a 0 4px, #26499f 4px 8px); }
+.bcc.b .k { background: repeating-linear-gradient(45deg, #8a1d33 0 4px, #a3253f 4px 8px); }
+@keyframes lt-flip-p { 0%, 14% { transform: rotateY(180deg); } 26%, 86% { transform: rotateY(0deg); } 96%, 100% { transform: rotateY(180deg); } }
+@keyframes lt-flip-b { 0%, 30% { transform: rotateY(180deg); } 42%, 86% { transform: rotateY(0deg); } 96%, 100% { transform: rotateY(180deg); } }
+.bctags { position: absolute; left: 0; right: 0; bottom: 8px; display: flex; justify-content: center; gap: 32px; font: 800 10.5px/1 var(--mono); }
+.bctags span { width: 20px; height: 18px; display: grid; place-items: center; border-radius: 6px; }
+.bctags .p { color: #7cc0ff; background: rgba(58, 160, 255, .14); animation: lt-pwin 4s ease-out infinite; animation-delay: var(--t0, 0ms); }
+.bctags .b { color: #ff8197; background: rgba(255, 59, 92, .14); }
+@keyframes lt-pwin { 0%, 46% { box-shadow: 0 0 0 0 rgba(58, 160, 255, 0); } 54%, 84% { box-shadow: 0 0 0 1px rgba(58, 160, 255, .7), 0 0 16px rgba(58, 160, 255, .6); }
+  96%, 100% { box-shadow: 0 0 0 0 rgba(58, 160, 255, 0); } }
+
+/* Slots: wide, with three reels that stop one after another on mixed symbols, and the shared jackpot. */
+.lt-slots { grid-column: 1 / -1; flex-direction: row; align-items: center; min-height: 116px; }
+.lt-slots .lt-art { flex: none; width: 146px; height: 116px; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.lt-slots .lt-txt { flex: 1; padding: 12px 14px 12px 2px; }
+.slr { position: relative; width: 36px; height: 46px; overflow: hidden; border-radius: 9px;
+  background: linear-gradient(180deg, #0b0e14, #1a2130 50%, #0b0e14);
+  box-shadow: inset 0 0 0 1px rgba(255, 200, 69, .35), inset 0 9px 10px -6px rgba(0, 0, 0, .85), inset 0 -9px 10px -6px rgba(0, 0, 0, .85); }
+.sls { display: flex; flex-direction: column; animation: lt-reel1 4s linear infinite; animation-delay: var(--t0, 0ms); }
+.sls span { flex: none; height: 46px; display: grid; place-items: center; font: 800 21px/1 system-ui, sans-serif; color: #cfe2ff; }
+.sls span.g { color: var(--gold); text-shadow: 0 0 10px rgba(255, 200, 69, .6); }
+.r2 .sls { animation-name: lt-reel2; } .r3 .sls { animation-name: lt-reel3; }
+@keyframes lt-reel1 { 0%, 10% { transform: translateY(0); animation-timing-function: cubic-bezier(.45, .05, .3, 1); } 40% { transform: translateY(-560px); animation-timing-function: ease-out; } 45%, 100% { transform: translateY(-552px); } }
+@keyframes lt-reel2 { 0%, 10% { transform: translateY(0); animation-timing-function: cubic-bezier(.45, .05, .3, 1); } 50% { transform: translateY(-560px); animation-timing-function: ease-out; } 55%, 100% { transform: translateY(-552px); } }
+@keyframes lt-reel3 { 0%, 10% { transform: translateY(0); animation-timing-function: cubic-bezier(.45, .05, .3, 1); } 60% { transform: translateY(-560px); animation-timing-function: ease-out; } 65%, 100% { transform: translateY(-552px); } }
+.lt-jp { position: relative; overflow: hidden; margin-top: 8px; padding: 7px 10px; border-radius: 11px; display: flex; flex-direction: column; gap: 3px;
+  background: rgba(255, 200, 69, .08); border: 1px solid rgba(255, 200, 69, .24); }
+.lt-jp::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(110deg, transparent 35%, rgba(255, 224, 138, .16) 50%, transparent 65%);
+  transform: translateX(-120%); animation: lt-shine 6s ease-in-out infinite; animation-delay: var(--t0, 0ms); }
+.lt-jpk { font: 600 9.5px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: rgba(255, 200, 69, .8); }
+.lt-jpv { font-size: 17px; color: var(--gold); text-shadow: 0 0 14px rgba(255, 200, 69, .45); }
+
+/* The compact strip over an open game. */
+.lstrip { display: grid; grid-template-columns: 44px repeat(5, minmax(0, 1fr)); gap: 4px; margin: 6px 0 0; padding: 4px; border-radius: 15px;
+  background: rgba(0, 0, 0, .28); border: 1px solid var(--line); }
+.ls { position: relative; height: 52px; min-width: 0; border-radius: 11px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  color: var(--tx2); transition: background .2s, color .2s, transform .15s; }
+.ls:active { transform: scale(.94); }
+.ls-ic svg { display: block; width: 21px; height: 21px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.ls-ic svg .fill { fill: currentColor; stroke: none; }
+.ls-n { max-width: 100%; padding: 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; font-weight: 650; }
+.ls-all { color: var(--tx3); }
+.ls.on { color: var(--tx); background: linear-gradient(180deg, rgba(255, 255, 255, .12), rgba(255, 255, 255, .04));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1), 0 0 0 1px var(--edge), 0 0 18px var(--tint); }
+.ls.on .ls-ic { color: var(--glow); filter: drop-shadow(0 0 6px currentColor); }
+.ls-jp { position: absolute; top: 7px; right: calc(50% - 17px); width: 6px; height: 6px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 8px var(--gold);
+  animation: lt-jp-dot 2s ease-in-out infinite; animation-delay: var(--t0, 0ms); }
+@keyframes lt-jp-dot { 50% { opacity: .35; } }
+
+/* Opening a game from the lobby or the strip. */
+.gview.genter { animation: g-in .34s cubic-bezier(.2, .8, .2, 1) backwards; }
+@keyframes g-in { from { opacity: 0; transform: translateY(10px) scale(.985); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .lobby *, .lobby .ltile, .lstrip *, .gview.genter { animation: none !important; }
+  .ltile::after, .lt-jp::after { display: none; }
+}

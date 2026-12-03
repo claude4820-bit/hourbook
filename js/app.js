@@ -17,6 +17,7 @@ import { startPicks } from './data/picks.js';
 import { signInPlace, signInError } from './ui/signin.js';
 import { casinoBusy, refreshPot } from './ui/casino.js';
 import { onPlay as winsOnPlay } from './ui/wins.js';
+import { onPlay as lobbyOnPlay } from './ui/lobby.js';
 import { payRate, steady, START_BALANCE } from './core/wallet.js';
 import { startOfLocalDay, nextLocalMidnight, localDateKey, HOUR } from './core/time.js';
 import { T, T1, hours } from './ui/format.js';
@@ -428,6 +429,7 @@ function render(keys) {
     const navKey = navState();
     if (navKey !== shell.navKey) { shell.navKey = navKey; mount(shell.nav, nav()); syncNav(shell.nav, shell.main); }
     winsOnPlay(S.ui.tab === 'play');
+    lobbyOnPlay(S.ui.tab === 'play');
   } else if (keys.has('tips')) {
     mount(shell.main, mainView());
   }

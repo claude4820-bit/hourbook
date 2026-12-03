@@ -130,9 +130,26 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   (await import('../js/ui/state.js')).changed('games'); await sleep(50);
   assert.equal($('nav.bot button'), dockBtn, 'the dock stays put through a score update');
 
-  // Play: drop a Plinko ball and let it land.
+  // Play opens on the lobby: a tile for each game, the live jackpot on Slots.
   await click(byText('nav.bot button', 'Play'));
   assert.notEqual($('nav.bot button'), dockBtn, 'the dock redraws for a new tab');
+  const { GAMES, potText } = await import('../js/ui/casino.js');
+  const { changed: ping } = await import('../js/ui/state.js');
+  assert.deepEqual($$('.lobby .ltile .lt-name').map((el) => el.textContent), GAMES.map(([, n]) => n), 'a tile for each game, in order');
+  assert.ok($('.lobby.enter'), 'the tiles rise in when Play opens');
+  assert.equal($('.lt-slots [data-pot]').textContent, potText(), 'the Slots tile shows the shared jackpot');
+  assert.ok(!$('.plk-root') && !$('.lstrip'), 'no game and no strip until one is picked');
+  assert.match($('.lobby').style.getPropertyValue('--t0'), /^-\d+ms$/, 'the motifs run off one clock');
+  S.jackpot = { ...S.jackpot, pot: 4321.5 };
+  ping('jackpot'); await sleep(50);
+  assert.equal($('.lt-slots [data-pot]').textContent, '4,321.5 T', 'the jackpot updates in place');
+  ping('me'); await sleep(50);
+  assert.ok($('.lobby') && !$('.lobby').classList.contains('enter'), 'a redraw does not replay the rise');
+
+  // Play: open Plinko from its tile, drop a ball and let it land.
+  await click($('.ltile.lt-plinko'));
+  assert.ok($('.lstrip .ls-plinko.on'), 'the strip marks Plinko');
+  assert.ok($('.gview.genter'), 'the game slides in');
   const board = $('.plk-root');
   assert.ok(board, "Gemini's plinko board");
   assert.deepEqual($$('.plk-stake-btn').map((b) => Number(b.dataset.stake)), (await import('../js/core/plinko.js')).STAKES, 'stakes from our engine');
@@ -160,7 +177,7 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   assert.equal(S.hidden || 0, 0, 'nothing held back after landing');
 
   // Blackjack on Gemini's table: add a chip, deal, stand until the hand ends.
-  await click(byText('.tabs button', 'Blackjack'));
+  await click(byText('.lstrip button', 'Blackjack'));
   const felt = $('.hb-bj-root');
   assert.ok(felt, 'the blackjack table is up');
   assert.equal($$('main').length, 1, 'the table brings no second <main>');
@@ -185,7 +202,7 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   assert.equal($$('.hb-card').length, 0, 'and a clear table');
 
   // Roulette on Gemini's wheel: a 5 chip on 17, a 5 chip on red and a corner, then spin.
-  await click(byText('.tabs button', 'Roulette'));
+  await click(byText('.lstrip button', 'Roulette'));
   const wheel = $('.hbr-root');
   assert.ok(wheel, 'the roulette table is up');
   assert.equal($$('main').length, 1, 'the table brings no second <main>');
@@ -216,7 +233,7 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   assert.equal($$('.hbr-root .hbr-chip-badge').length, 3);
 
   // Baccarat on Gemini's table: a 5 chip on Banker and one on Dragon 7, then deal.
-  await click(byText('.tabs button', 'Baccarat'));
+  await click(byText('.lstrip button', 'Baccarat'));
   const bac = $('.bac-root');
   assert.ok(bac, 'the baccarat table is up');
   assert.equal($$('main').length, 1, 'the table brings no second <main>');
@@ -249,7 +266,7 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
 
   // Slots on Gemini's cabinets: one spin on each machine, and Vault Rush adds to the shared jackpot.
   const SL = await import('../js/core/slots.js');
-  await click(byText('.tabs button', 'Slots'));
+  await click(byText('.lstrip button', 'Slots'));
   assert.ok($('.slt-root[data-machine="fruit"]'), 'Fruit Stand cabinet');
   assert.equal($$('.slt-reel').length, 3, 'three reels');
   assert.equal($$('main').length, 1, 'the cabinet brings no second <main>');
@@ -294,6 +311,13 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   await sleep(500);
   assert.equal($('.slt-root'), vaultRoot, 'the jackpot updates without redrawing the cabinet');
   assert.equal($('.slt-jackpot-val').textContent, '999.5 T');
+
+  // The strip's first button goes back to every game; the cabinets stay as they were.
+  await click($('.lstrip .ls-all'));
+  assert.ok($('.lobby.enter') && !$('.lstrip') && !$('.slt-root'), 'back on the lobby');
+  assert.equal($('.lt-slots [data-pot]').textContent, '999.5 T', 'the tile has the same jackpot as the cabinet');
+  await click($('.ltile.lt-slots'));
+  assert.equal($('.slt-root'), vaultRoot, 'Slots reopens on the same cabinet');
 
   // 1v1: send a Clash Royale challenge.
   const send = byText('button.btn', 'Challenge');
