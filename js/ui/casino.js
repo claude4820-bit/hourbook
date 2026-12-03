@@ -1097,14 +1097,8 @@ function slotCard() {
   }
 }
 
-// ---------- Play tabs ----------
+// ---------- Games on Play (the lobby and strip are in lobby.js) ----------
 export const GAMES = [['plinko', 'Plinko'], ['bj', 'Blackjack'], ['roulette', 'Roulette'], ['baccarat', 'Baccarat'], ['slots', 'Slots']];
-
-export function gameTabs() {
-  const cur = S.ui.game || 'plinko';
-  return h('div.tabs', { style: { margin: '4px 0 10px' } },
-    GAMES.map(([k, name]) => h(`button${cur === k ? '.on' : ''}`, { onclick: () => { S.ui.game = k; changed('ui'); } }, name)));
-}
 
 export function casinoView(game) {
   if (game === 'bj') return blackjackCard();

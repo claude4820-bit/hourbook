@@ -6,9 +6,10 @@ import { maxStake } from '../core/wallet.js';
 import { T, signedT, hours } from './format.js';
 import { info, note } from './tips.js';
 import { soundPill, pegHit, pegTick, landSound, paintRings, trail, landed } from './plinkofx.js';
-import { GAMES, gameTabs, casinoView } from './casino.js';
+import { GAMES, casinoView } from './casino.js';
 import { mount as mountPlinko } from './plktable.js';
 import { settle as winMoment } from './wins.js';
+import { lobbyView, lobbyHead, gameStrip, takeEntering } from './lobby.js';
 
 // ---------- Plinko ----------
 const P = { canvas: null, ctx: null, balls: [], flashes: new Map(), hits: [], stake: 10, raf: 0, w: 0, hgt: 0, slotEls: [] };
@@ -323,12 +324,14 @@ function duelsCard() {
 }
 
 export function playView() {
-  const game = S.ui.game || 'plinko';
-  const name = GAMES.find(([k]) => k === game)?.[1] || 'Plinko';
+  const game = GAMES.some(([k]) => k === S.ui.game) ? S.ui.game : 'lobby';
+  if (game === 'lobby') return h('div', lobbyHead(), lobbyView(), h('div.sec', h('span', '1v1')), duelsCard());
+  const name = GAMES.find(([k]) => k === game)[1];
+  const enter = takeEntering();
   return h('div',
+    gameStrip(game),
     h('div.sec', h('span', h('span.ic', icon('play')), name), game === 'plinko' ? soundPill() : null),
-    gameTabs(),
-    game === 'plinko' ? plinkoCard() : casinoView(game),
+    h(`div.gview${enter ? '.genter' : ''}`, game === 'plinko' ? plinkoCard() : casinoView(game)),
     h('div.sec', h('span', '1v1')), duelsCard());
 }
 
