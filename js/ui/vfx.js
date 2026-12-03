@@ -143,7 +143,8 @@ export function payFlight(gain, onLand, { now = Date.now(), seed = Math.random }
   const W = globalThis.innerWidth || 390, H = globalThis.innerHeight || 800;
   const from = tap && now - tap.at < 20e3 ? tap : { x: W / 2, y: H * 0.55 };
   const sx = Math.round(Math.max(16, Math.min(W - 16, from.x))), sy = Math.round(Math.max(16, Math.min(H - 16, from.y)));
-  const ex = to.left + to.width / 2, ey = to.top + to.height / 2;
+  // The header may have scrolled up out of sight: then the light flies to the top edge, under where it sits.
+  const ex = to.left + to.width / 2, ey = Math.max(14, to.top + to.height / 2);
   const n = Math.round(Math.max(5, Math.min(16, 4 + Math.log2(gain))));
   const gold = gain >= 100;
   const bits = [];
