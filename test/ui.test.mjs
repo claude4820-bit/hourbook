@@ -79,6 +79,31 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   assert.equal($('.dcard .scrubl.on'), null, 'let go and it hides');
   assert.equal($('.dcard .dnets > div.hi'), null);
 
+  // Today: a football study call shows on its game card, and opens for the reasons.
+  const nflGame = [...S.games.values()].find((g) => g.sport === 'nfl' && g.status === 'pre' && g.start > Date.now());
+  assert.ok(nflGame, 'a football game waiting to start');
+  const { changed: rerender } = await import('../js/ui/state.js');
+  S.picks = new Map([[nflGame.id, {
+    home: nflGame.home.abbr, away: nflGame.away.abbr,
+    ml: { p: 0.62, market: 0.55, kalshi: null, confident: true, result: null },
+    spread: { p: 0.53, line: -2.5, confident: false, result: null },
+    totals: { p: 0.45, line: 44.5, confident: false, result: null },
+    why: [{ label: 'Recent form', why: 'Win rate, last 5 games +0.40 -> home', trust: 0.6 }],
+  }]]);
+  rerender('picks');
+  await sleep(80);
+  const ai = $('button.ai');
+  assert.ok(ai, 'AI call on the football card');
+  assert.match(ai.textContent, new RegExp(`${nflGame.home.abbr} 62%.*odds 55%.*Confident`));
+  await click(ai);
+  assert.match($('.aimore')?.textContent || '', /Spread .*Total Under 44.5.*Recent form/);
+  await click($('button.ai'));
+  assert.equal($('.aimore'), null, 'tap again to close');
+  S.picks = new Map();
+  rerender('picks');
+  await sleep(80);
+  assert.equal($('.ai'), null, 'no calls, nothing shown');
+
   // Today: pick a price, open the slip, stake 20, place it.
   assert.ok($$('.game').length > 0, 'games on the board');
   const odd = $$('button.odd').find((b) => !b.classList.contains('off') && !b.disabled);

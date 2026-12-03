@@ -13,6 +13,7 @@ import { orbs, confetti, flash } from './ui/fx.js';
 import { peerPayload } from './ui/days.js';
 import { syncNav, sheetDrag } from './ui/motion.js';
 import { startUpdates } from './ui/update.js';
+import { startPicks } from './data/picks.js';
 import { signInPlace, signInError } from './ui/signin.js';
 import { casinoBusy, refreshPot } from './ui/casino.js';
 import { payRate, steady, START_BALANCE } from './core/wallet.js';
@@ -49,6 +50,8 @@ async function boot() {
   document.addEventListener('visibilitychange', onVisibility);
   document.addEventListener('input', (e) => { if (e.target?.dataset) e.target.dataset.dirty = '1'; }, true);
   startUpdates({ isBusy });
+  // Real games only: the demo's made-up games have no calls to match.
+  if (!S.demo) startPicks(S, changed);
   changed('auth');
 }
 
@@ -406,9 +409,9 @@ function render(keys) {
 
   if (only('toast')) { mount(shell.toasts, toastsView()); return; }
   if (only('intro')) return;
-  // Play shows nothing from game scores or the clock, so those leave it alone and a tap is never lost to a redraw.
+  // Play shows nothing from game scores, the clock or the AI calls, so those leave it alone and a tap is never lost to a redraw.
   // The shared jackpot is updated in place for the same reason.
-  const atTable = S.ui.tab === 'play' && !keys.has('all') && only('games', 'clock', 'jackpot');
+  const atTable = S.ui.tab === 'play' && !keys.has('all') && only('games', 'clock', 'jackpot', 'picks');
   if (keys.has('jackpot')) refreshPot();
   if (!only('sheet', 'toast', 'tips', 'intro')) {
     mount(shell.top, header());
