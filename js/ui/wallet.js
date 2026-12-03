@@ -243,7 +243,7 @@ export function walletView() {
       tile('Earned', T(w.earned), `${hours(w.earned)} of pay`),
       tile('Savings interest', signedT(w.saveInt), '5% a week'),
       tile('Debt interest', w.debtInt ? `−${Math.round(w.debtInt).toLocaleString('en-US')} T` : '0 T', '3% a day below zero', null, w.debtInt ? 'neg' : 'plain'),
-      tile('House take', T(houseNow(me.stats, S.bets)), 'Bets and Plinko', 'house', 'plain')),
+      tile('House take', T(houseNow(me.stats, S.bets)), 'Bets and games', 'house', 'plain')),
     note('house'),
     h('div', { style: { height: '10px' } }),
     weekBox(me),
