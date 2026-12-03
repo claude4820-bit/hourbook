@@ -520,3 +520,20 @@ main.from-l { animation: from-l .22s cubic-bezier(.2, .9, .25, 1); }
 .pcard.red { color: #d23a3a; }
 .pcard.back { background: repeating-linear-gradient(45deg, #2a3446 0 6px, #1b2230 6px 12px); border: 1px solid var(--line); }
 .table .acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
+.table .acts .sp { flex: 1; }
+/* Roulette table: 0 and 00 on top, twelve rows of three, then the outside bets. */
+.rtab { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+.rzero, .rgrid, .rcols, .rrow3, .rrow6 { display: grid; gap: 4px; }
+.rzero { grid-template-columns: 1fr 1fr; }
+.rgrid, .rcols, .rrow3 { grid-template-columns: repeat(3, 1fr); }
+.rrow6 { grid-template-columns: repeat(6, 1fr); }
+.rc, .ro { position: relative; height: 34px; border-radius: 8px; font: 700 13px/1 var(--mono); color: #fff; border: 1px solid rgba(255, 255, 255, .08); }
+.rc.red { background: #a8323a; } .rc.black { background: #1c222d; } .rc.green { background: #1d7a4f; }
+.ro { background: rgba(255, 255, 255, .05); color: var(--tx); font-size: 12px; }
+.rc.sel { outline: 2px solid var(--volt); outline-offset: -2px; }
+.rc.hit, .ro.hit { box-shadow: 0 0 0 2px var(--volt), 0 0 12px rgba(200, 255, 80, .45); }
+.rchip { position: absolute; top: -5px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: var(--volt); color: var(--volt-ink); font: 800 10px/18px var(--mono); }
+.rlast { display: flex; gap: 4px; flex-wrap: wrap; margin: 8px 0 2px; }
+.rp { min-width: 26px; height: 22px; padding: 0 4px; border-radius: 6px; font: 700 11px/22px var(--mono); text-align: center; color: #fff; opacity: .7; }
+.rp.red { background: #a8323a; } .rp.black { background: #1c222d; } .rp.green { background: #1d7a4f; }
+.rp.now { opacity: 1; box-shadow: 0 0 0 1.5px var(--volt); }

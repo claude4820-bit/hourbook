@@ -7,6 +7,7 @@ import { maxStake } from '../core/wallet.js';
 import { T, signedT, hours } from './format.js';
 import { label, red } from '../core/cards.js';
 import * as BJ from '../core/blackjack.js';
+import * as RL from '../core/roulette.js';
 
 const show = () => changed('casino');
 
@@ -107,8 +108,114 @@ function blackjackCard() {
     h('div.dim', { style: { fontSize: '12px', marginTop: '8px' } }, `Hands played: ${st.bjRounds || 0}. Double on any two cards, split up to four hands.`));
 }
 
+// ---------- Roulette (American, 0 and 00) ----------
+const RL_KEY = 'hourbook-roulette';
+const R = { chip: 5, bets: [], hist: [], group: null, last: [], result: null, busy: false };
+try { Object.assign(R, JSON.parse(localStorage.getItem(RL_KEY) || '{}'), { busy: false, group: null, result: null, hist: [] }); } catch { /* fresh */ }
+function saveRL() { try { localStorage.setItem(RL_KEY, JSON.stringify({ chip: R.chip, bets: R.bets, last: R.last })); } catch { /* private mode */ } }
+
+const specKey = (spec) => (typeof spec === 'string' ? spec : [...spec].sort((a, b) => a - b).join(','));
+const rlStaked = () => R.bets.reduce((s, b) => s + b.stake, 0);
+
+function rlAdd(spec) {
+  if (R.busy) return;
+  const k = specKey(spec);
+  const cur = R.bets.find((b) => b.k === k);
+  if (!cur && R.bets.length >= 40) { toast('That\'s the most bets one spin takes.'); return; }
+  if (!canStake(rlStaked() + R.chip)) return;
+  if (cur) cur.stake += R.chip; else R.bets.push({ k, spec, stake: R.chip });
+  R.hist.push([k, R.chip]);
+  R.result = null; saveRL(); show();
+}
+
+/** Takes back the last chip placed (or the last bet, for bets left from an earlier visit). */
+function rlUndo() {
+  const [k, amt] = R.hist.pop() || [R.bets.at(-1)?.k, Infinity];
+  const b = R.bets.find((x) => x.k === k);
+  if (b) { b.stake -= Math.min(amt, b.stake); if (!b.stake) R.bets = R.bets.filter((x) => x !== b); }
+  R.result = null; saveRL(); show();
+}
+
+function rlTapNumber(n) {
+  if (!R.group) return rlAdd([n]);
+  R.group = R.group.includes(n) ? R.group.filter((x) => x !== n) : [...R.group, n];
+  show();
+}
+
+async function rlSpin() {
+  if (R.busy || !R.bets.length) return;
+  const stake = rlStaked();
+  if (!canStake(stake)) return;
+  R.busy = true; R.group = null; show();
+  const bets = R.bets.map((b) => RL.makeBet(b.spec, b.stake));
+  const res = RL.settle(bets, RL.spin());
+  try {
+    await db().casino('roulette', { stake, payout: res.payout, round: true });
+    R.result = res;
+    R.last = [res.pocket, ...R.last].slice(0, 12);
+  } catch { toast('That spin didn\'t go through. Check your connection.'); }
+  R.busy = false; saveRL(); show();
+}
+
+const pocketName = (n) => `${RL.name(n)} ${RL.color(n) === 'green' ? 'Green' : RL.color(n) === 'red' ? 'Red' : 'Black'}`;
+
+function rlResultLine(res) {
+  const net = res.payout - res.staked;
+  const head = h('b', pocketName(res.pocket));
+  if (net > 0) return h('div.pos', head, ` · You won ${T(net)}.`);
+  if (net === 0) return h('div.muted', head, ' · Even this spin.');
+  if (res.payout > 0) return h('div.muted', head, ` · ${T(res.payout)} came back.`);
+  return h('div.muted', head, ' · Not this spin.');
+}
+
+function rlCell(n) {
+  const k = specKey([n]);
+  const bet = R.bets.find((b) => b.k === k);
+  const hit = R.result?.pocket === n;
+  const sel = R.group?.includes(n);
+  return h(`button.rc.${RL.color(n)}`, { class: [hit ? 'hit' : '', sel ? 'sel' : ''].join(' ').trim() || null, 'data-n': RL.name(n), disabled: R.busy, onclick: () => rlTapNumber(n) },
+    RL.name(n), bet ? h('span.rchip', bet.stake) : null);
+}
+
+function rlOutside(spec, text) {
+  const bet = R.bets.find((b) => b.k === spec);
+  const hit = R.result && R.result.lines.some((l) => l.kind === spec && l.back > 0);
+  return h('button.ro', { class: hit ? 'hit' : null, disabled: R.busy || !!R.group, onclick: () => rlAdd(spec) }, text, bet ? h('span.rchip', bet.stake) : null);
+}
+
+function rouletteCard() {
+  const st = S.me?.stats || {};
+  const staked = rlStaked();
+  const rows = Array.from({ length: 12 }, (_, i) => [i * 3 + 1, i * 3 + 2, i * 3 + 3]);
+  const gKind = R.group && R.group.length ? RL.insideKind(R.group) : null;
+  return h('div.card.table',
+    h('div.row', h('b', 'Roulette'), h('div.sp'), h('span.dim', { style: { fontSize: '12px' } }, 'American wheel · 0 and 00 · 38 pockets')),
+    R.last.length ? h('div.rlast', R.last.map((n, i) => h(`span.rp.${RL.color(n)}`, { class: i === 0 ? 'now' : null }, RL.name(n)))) : null,
+    R.result ? rlResultLine(R.result) : h('div.muted', { style: { margin: '8px 0' } }, R.bets.length ? `${R.bets.length} bet${R.bets.length > 1 ? 's' : ''} on the table.` : 'Pick a chip, tap the table, then spin.'),
+    stakeChips(RL.STAKES, R.chip, (s) => { R.chip = s; saveRL(); }),
+    h('div.rtab',
+      h('div.rzero', rlCell(0), rlCell(RL.DOUBLE_ZERO)),
+      h('div.rgrid', rows.flat().map(rlCell)),
+      h('div.rcols', ['col1', 'col2', 'col3'].map((c) => rlOutside(c, '2:1'))),
+      h('div.rrow3', ['dozen1', 'dozen2', 'dozen3'].map((d) => rlOutside(d, RL.OUTSIDE_NAMES[d]))),
+      h('div.rrow6', [['low', '1–18'], ['even', 'Even'], ['red', 'Red'], ['black', 'Black'], ['odd', 'Odd'], ['high', '19–36']].map(([k, t]) => rlOutside(k, t)))),
+    R.group
+      ? h('div.acts',
+        h('span.dim', { style: { fontSize: '12px', alignSelf: 'center' } }, gKind ? `${gKind[0].toUpperCase()}${gKind.slice(1)} · pays ${RL.PAYS[gKind]}:1` : 'Tap 2, 3, 4 or 6 numbers that touch.'),
+        h('div.sp'),
+        h('button.btn.sm', { disabled: !gKind, onclick: () => { const g = R.group; R.group = null; rlAdd(g); } }, `Place ${T(R.chip)}`),
+        h('button.btn.sm.ghost', { onclick: () => { R.group = null; show(); } }, 'Cancel'))
+      : h('div.acts',
+        h('button.btn', { disabled: R.busy || !R.bets.length, onclick: rlSpin }, R.busy ? 'Spinning…' : `Spin · ${T(staked)}`),
+        h('button.btn.sm.ghost', { disabled: R.busy, onclick: () => { R.group = []; R.result = null; show(); } }, 'Group bet'),
+        h('button.btn.sm.ghost', { disabled: R.busy || !R.bets.length, onclick: rlUndo }, 'Undo'),
+        h('button.btn.sm.ghost', { disabled: R.busy || !R.bets.length, onclick: () => { R.bets = []; R.hist = []; R.result = null; saveRL(); show(); } }, 'Clear')),
+    h('div.dim', { style: { fontSize: '12px', marginTop: '8px' } },
+      `Spins: ${st.rouletteRounds || 0}. Pays: single number 35:1, split 17:1, street 11:1, corner 8:1, six-line 5:1, dozens and columns 2:1, red, black, odd, even, 1–18 and 19–36 1:1. Bets stay on the table between spins.`));
+}
+
 // ---------- Play tabs ----------
-export const GAMES = [['plinko', 'Plinko'], ['bj', 'Blackjack']];
+export const GAMES = [['plinko', 'Plinko'], ['bj', 'Blackjack'], ['roulette', 'Roulette']];
 
 export function gameTabs() {
   const cur = S.ui.game || 'plinko';
@@ -118,8 +225,9 @@ export function gameTabs() {
 
 export function casinoView(game) {
   if (game === 'bj') return blackjackCard();
+  if (game === 'roulette') return rouletteCard();
   return null;
 }
 
 /** True while a hand is in play, so the app doesn't reload itself mid-hand. */
-export function casinoBusy() { return B.busy || B.round?.phase === 'player'; }
+export function casinoBusy() { return B.busy || B.round?.phase === 'player' || R.busy; }
