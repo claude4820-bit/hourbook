@@ -206,6 +206,9 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   await click(byText('.lstrip button', 'Blackjack'));
   const felt = $('.hb-bj-root');
   assert.ok(felt, 'the blackjack table is up');
+  const { liveWallet } = await import('../js/ui/state.js');
+  assert.equal(Number($('.hb-bj-root [data-el="balance"]').textContent.replace(/,/g, '')), Math.round(liveWallet().b * 10) / 10,
+    'the table shows the balance at once, not counting up from zero');
   assert.equal($$('main').length, 1, 'the table brings no second <main>');
   await click($('[data-chip="5"]'));
   assert.match($('[data-el="bet"]').textContent, /^15$/, 'a 5 chip adds to the 10 T bet');

@@ -1182,7 +1182,7 @@ export function mount(container, handlers = {}) {
 
   const state = {
     balance: 0,
-    displayedBalance: 0,
+    displayedBalance: null, // nothing shown yet: the first balance appears at once, without counting up from zero
     bet: 0,
     phase: 'betting', // 'betting' | 'playing' | 'dealer' | 'result'
     activeHand: null,
@@ -1646,7 +1646,7 @@ export function mount(container, handlers = {}) {
     state.balance = target;
 
     if (state.rafBalance) cancelAnimationFrame(state.rafBalance);
-    if (isReducedMotion() || startVal === target) {
+    if (isReducedMotion() || startVal === null || startVal === target) {
       state.displayedBalance = target;
       el.balance.textContent = formatT(target);
       return;
