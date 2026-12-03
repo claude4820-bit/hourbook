@@ -566,6 +566,9 @@ button.ai:active { transform: scale(.985); }
 /* Blackjack table (Gemini's bjtable.js): a dark felt inside the glass card. */
 .card.bjm { padding: 5px 5px 9px; }
 .bjm .hb-bj-root { border-radius: 12px; min-height: 560px; }
+/* Roulette table (Gemini's rltable.js): its own glass panels sit inside the card. */
+.card.rlm { padding: 8px 6px 10px; }
+.rlm .hbr-root { max-width: none; }
 /* Baccarat: Player, Tie, Banker across, side bets under them, and a bead road of past results. */
 .bmain, .bside { display: grid; gap: 6px; margin-top: 6px; }
 .bmain { grid-template-columns: 1fr .8fr 1fr; }

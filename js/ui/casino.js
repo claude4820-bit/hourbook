@@ -7,6 +7,8 @@ import { maxStake } from '../core/wallet.js';
 import { T, signedT, hours } from './format.js';
 import { label, red, rank, suit } from '../core/cards.js';
 import { mount as mountTable } from './bjtable.js';
+import { mount as mountWheel } from './rltable.js';
+import { fromFelt, toFelt, onFelt } from './rlfelt.js';
 import * as BJ from '../core/blackjack.js';
 import * as RL from '../core/roulette.js';
 import * as BC from '../core/baccarat.js';
@@ -319,22 +321,25 @@ function plainBlackjack() {
 
 // ---------- Roulette (American, 0 and 00) ----------
 const RL_KEY = 'hourbook-roulette';
-const R = { chip: 5, bets: [], hist: [], group: null, last: [], result: null, busy: false };
+const R = { chip: 5, bets: [], prev: null, hist: [], group: null, last: [], result: null, busy: false };
 try { Object.assign(R, JSON.parse(localStorage.getItem(RL_KEY) || '{}'), { busy: false, group: null, result: null, hist: [] }); } catch { /* fresh */ }
-function saveRL() { try { localStorage.setItem(RL_KEY, JSON.stringify({ chip: R.chip, bets: R.bets, last: R.last })); } catch { /* private mode */ } }
+function saveRL() { try { localStorage.setItem(RL_KEY, JSON.stringify({ chip: R.chip, bets: R.bets, prev: R.prev, last: R.last })); } catch { /* private mode */ } }
 
 const specKey = (spec) => (typeof spec === 'string' ? spec : [...spec].sort((a, b) => a - b).join(','));
 const rlStaked = () => R.bets.reduce((s, b) => s + b.stake, 0);
+const cloneBet = (b) => ({ k: b.k, spec: Array.isArray(b.spec) ? [...b.spec] : b.spec, stake: b.stake });
 
+/** Adds one chip of R.chip to a bet. Returns false if it wasn't placed. */
 function rlAdd(spec) {
-  if (R.busy) return;
+  if (R.busy) return false;
   const k = specKey(spec);
   const cur = R.bets.find((b) => b.k === k);
-  if (!cur && R.bets.length >= 40) { toast('That\'s the most bets one spin takes.'); return; }
-  if (!canStake(rlStaked() + R.chip)) return;
+  if (!cur && R.bets.length >= 40) { toast('That\'s the most bets one spin takes.'); return false; }
+  if (!canStake(rlStaked() + R.chip)) return false;
   if (cur) cur.stake += R.chip; else R.bets.push({ k, spec, stake: R.chip });
   R.hist.push([k, R.chip]);
   R.result = null; saveRL(); show();
+  return true;
 }
 
 /** Takes back the last chip placed (or the last bet, for bets left from an earlier visit). */
@@ -392,7 +397,128 @@ function rlOutside(spec, text) {
   return h('button.ro', { class: hit ? 'hit' : null, disabled: R.busy || !!R.group, onclick: () => rlAdd(spec) }, text, bet ? h('span.rchip', bet.stake) : null);
 }
 
+// The wheel table from rltable.js (designed with Gemini). Our engine picks the pocket and the wallet
+// moves the T; the table only draws the chips and runs the ball into the pocket it is handed.
+let rui = null, rhost = null, rnote = null, rspinning = false, rAfter = false, rHid = 0;
+
+/** Keeps a spin's result off the balance until the ball lands, the way a falling Plinko ball does. */
+function rlHide(v) { S.hidden = (S.hidden || 0) + v - rHid; rHid = v; changed('me'); }
+
+function rlControls() {
+  if (!rui) return;
+  const w = liveWallet(), staked = rlStaked();
+  if (w) rui.setBalance(Math.round(w.b * 10) / 10);
+  rui.setChipMax(w ? maxStake(w) - staked : 0);
+  rui.setBet(staked, R.bets.map((b) => ({ ...toFelt(b.spec), amount: b.stake })));
+  const locked = R.busy || rspinning;
+  rui.setActions({
+    clear: !locked && R.bets.length > 0,
+    rebet: !locked && !R.bets.length && !!R.prev?.length,
+    spin: { enabled: !locked && R.bets.length > 0, label: staked ? `Spin · ${T(staked)}` : 'Spin' },
+  });
+  rnote.textContent = `Spins: ${S.me?.stats?.rouletteRounds || 0}. Pays: single number 35:1, split 17:1, street 11:1, corner 8:1, six-line 5:1, dozens and columns 2:1, red, black, odd, even, 1–18 and 19–36 1:1. Tap Splits for the bets between numbers. Bets stay on the table between spins.`;
+}
+
+/** The first tap after a result starts the next round on the table. */
+function rlBetting() { if (rAfter && rui) { rAfter = false; rui.setPhase('betting'); } }
+
+function rlShowResult(res) {
+  const net = Math.round((res.payout - res.staked) * 100) / 100;
+  const where = pocketName(res.pocket);
+  if (net > 0) rui.showWin(net, where);
+  else if (net === 0) rui.showMessage('Even this spin.', 'info');
+  else rui.showLoss('Not this spin.', res.payout > 0 ? `${where} · ${T2(res.payout)} back` : where);
+}
+
+async function rlTableSpin() {
+  if (R.busy || rspinning || !R.bets.length) return;
+  const stake = rlStaked();
+  if (!canStake(stake)) return;
+  let bets;
+  try { bets = R.bets.map((b) => RL.makeBet(b.spec, b.stake)); } catch {
+    R.bets = []; saveRL(); rlControls(); toast('Those bets were cleared. Place them again.'); return;
+  }
+  rspinning = true; R.busy = true;
+  rlHide(stake); // the stake leaves the balance right away
+  rlControls();
+  rui.setPhase('spinning');
+  const card = rhost?.querySelector('.hbr-wheel-card');
+  const box = card?.getBoundingClientRect?.();
+  if (box && (box.top < 60 || box.bottom > (window.innerHeight || 800) - 70)) card.scrollIntoView?.({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
+  const res = RL.settle(bets, RL.spin());
+  let saved = false;
+  try {
+    // Saved before the ball runs, so closing the app mid-spin changes nothing.
+    await db().casino('roulette', { stake, payout: res.payout, round: true });
+    saved = true;
+    rlHide(res.payout); // the balance holds the result now; it shows when the ball lands
+  } catch { rlHide(0); toast('That spin didn\'t go through. Check your connection.'); }
+  R.busy = false;
+  if (saved) {
+    R.prev = R.bets.map(cloneBet); R.result = res; R.last = [res.pocket, ...R.last].slice(0, 12); saveRL();
+    try { await rui.spinTo(RL.name(res.pocket)); } catch (e) { console.error(e); }
+    rlHide(0);
+    rui.setHistory(R.last.map(RL.name));
+    rlShowResult(res);
+    rAfter = true;
+  } else {
+    rui.setPhase('betting');
+    rui.showMessage('That spin didn\'t go through.', 'warn');
+  }
+  rspinning = false;
+  rlControls(); show();
+}
+
+function rouletteTable() {
+  if (!rhost) {
+    // Group bets from the old table that the felt has no spot for (0 and 00 with other numbers) are let go.
+    // Nothing was staked on them yet: T only moves on a spin.
+    R.bets = R.bets.filter((b) => onFelt(b.spec));
+    R.prev = Array.isArray(R.prev) ? R.prev.filter((b) => onFelt(b.spec)) : null;
+    R.hist = []; saveRL();
+    rhost = h('div.card.rlm');
+    const table = h('div');
+    rnote = h('div.dim', { style: { fontSize: '12px', margin: '8px 2px 0' } });
+    rhost.append(table, rnote);
+    rui = mountWheel(table, {
+      onBet: (betType, numbers, amount) => {
+        if (R.busy || rspinning) return false;
+        const spec = fromFelt(betType, numbers);
+        if (spec === null || !RL.STAKES.includes(amount)) return false;
+        R.chip = amount;
+        if (!rlAdd(spec)) return false;
+        rlBetting(); rlControls();
+        return true;
+      },
+      onClearBet: () => {
+        if (R.busy || rspinning) return;
+        R.bets = []; R.hist = []; R.result = null; saveRL();
+        rlBetting(); rlControls(); show();
+      },
+      onRebet: () => {
+        if (R.busy || rspinning || R.bets.length || !R.prev?.length) return;
+        if (!canStake(R.prev.reduce((s, b) => s + b.stake, 0))) return;
+        R.bets = R.prev.map(cloneBet); R.hist = []; R.result = null; saveRL();
+        rlBetting(); rlControls(); show();
+      },
+      onSpin: rlTableSpin,
+    }, { currency: 'T', chips: RL.STAKES, initialChip: R.chip });
+    rui.setHistory(R.last.map(RL.name));
+  }
+  // After the redraw has put the table back on the page.
+  Promise.resolve().then(() => { if (rui) { rui.wake(); rlControls(); } });
+  return rhost;
+}
+
 function rouletteCard() {
+  try { return rouletteTable(); } catch (e) {
+    console.error(e);
+    rui = null; rhost = null;
+    return plainRoulette();
+  }
+}
+
+function plainRoulette() {
   const st = S.me?.stats || {};
   const staked = rlStaked();
   const rows = Array.from({ length: 12 }, (_, i) => [i * 3 + 1, i * 3 + 2, i * 3 + 3]);
@@ -653,4 +779,4 @@ export function casinoView(game) {
 }
 
 /** True while a hand is in play, so the app doesn't reload itself mid-hand. */
-export function casinoBusy() { return B.busy || playing || B.round?.phase === 'player' || R.busy || C.busy || L.busy; }
+export function casinoBusy() { return B.busy || playing || B.round?.phase === 'player' || R.busy || rspinning || C.busy || L.busy; }

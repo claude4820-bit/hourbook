@@ -153,3 +153,18 @@ test("Gemini's blackjack table is looks only: no imports, network, saving or ran
   const exported = [...src.matchAll(/^export\s+(?:function|const|let)\s+(\w+)/gm)].map((m) => m[1]);
   assert.deepEqual(exported, ['mount']);
 });
+
+test("Gemini's roulette table is looks only: no imports, network, saving or randomness", async () => {
+  const { readFile } = await import('node:fs/promises');
+  const src = await readFile(new URL('../js/ui/rltable.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /\bimport\b|fetch\(|XMLHttpRequest|WebSocket|localStorage|sessionStorage|cookie|Math\.random|crypto|eval\(|new Function|db\(\)|firebase|https?:|url\(/, 'rltable.js stays on the page');
+  assert.doesNotMatch(src, /<(main|header|footer|section)\b/, 'no page landmarks inside the app');
+  const exported = [...src.matchAll(/^export\s+(?:function|const|let)\s+(\w+)/gm)].map((m) => m[1]);
+  assert.deepEqual(exported, ['AMERICAN_WHEEL_ORDER', 'RED_NUMBERS', 'getPocketColor', 'normalizePocket', 'mount']);
+  // Its classes all start with hbr-, so nothing it styles can reach Plinko, slots or blackjack.
+  const start = src.indexOf('style.textContent = `') + 'style.textContent = `'.length;
+  const css = src.slice(start, src.indexOf('document.head.appendChild(style)')).replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const m of css.matchAll(/^([^\s@}][^{]*)\{/gm)) {
+    for (const sel of m[1].split(',')) assert.match(sel.trim(), /^\.hbr-|^\d+%|^from|^to/, `selector ${sel.trim()}`);
+  }
+});
