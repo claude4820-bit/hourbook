@@ -2,7 +2,7 @@
 // this file only shows them and moves T in and out of the wallet.
 // Visual modules (for example from a designer) can drop in later: every update goes through show().
 import { h } from './dom.js';
-import { S, changed, db, liveWallet, toast } from './state.js';
+import { S, changed, db, liveWallet, toast, saveKey } from './state.js';
 import { maxStake } from '../core/wallet.js';
 import { T, signedT, hours } from './format.js';
 import { label, red, rank, suit } from '../core/cards.js';
@@ -38,7 +38,7 @@ function canStake(t) {
 }
 
 // ---------- Blackjack ----------
-const BJ_KEY = 'hourbook-bj';
+const BJ_KEY = saveKey('hourbook-bj');
 const B = { stake: 10, round: null, shoe: null, busy: false, owed: 0, fresh: null };
 try { Object.assign(B, JSON.parse(localStorage.getItem(BJ_KEY) || '{}'), { busy: false, fresh: null }); } catch { /* fresh */ }
 function saveBJ() { try { localStorage.setItem(BJ_KEY, JSON.stringify({ stake: B.stake, round: B.round, shoe: B.shoe, owed: B.owed })); } catch { /* private mode */ } }
@@ -324,7 +324,7 @@ function plainBlackjack() {
 }
 
 // ---------- Roulette (American, 0 and 00) ----------
-const RL_KEY = 'hourbook-roulette';
+const RL_KEY = saveKey('hourbook-roulette');
 const R = { chip: 5, bets: [], prev: null, hist: [], group: null, last: [], result: null, busy: false };
 try { Object.assign(R, JSON.parse(localStorage.getItem(RL_KEY) || '{}'), { busy: false, group: null, result: null, hist: [] }); } catch { /* fresh */ }
 function saveRL() { try { localStorage.setItem(RL_KEY, JSON.stringify({ chip: R.chip, bets: R.bets, prev: R.prev, last: R.last })); } catch { /* private mode */ } }
@@ -555,7 +555,7 @@ function plainRoulette() {
 }
 
 // ---------- EZ Baccarat ----------
-const BC_KEY = 'hourbook-baccarat';
+const BC_KEY = saveKey('hourbook-baccarat');
 const C = { chip: 5, bets: {}, prev: null, hist: [], shoe: null, last: [], result: null, busy: false };
 try { Object.assign(C, JSON.parse(localStorage.getItem(BC_KEY) || '{}'), { busy: false, result: null, hist: [] }); } catch { /* fresh */ }
 function saveBC() { try { localStorage.setItem(BC_KEY, JSON.stringify({ chip: C.chip, bets: C.bets, prev: C.prev, shoe: C.shoe, last: C.last })); } catch { /* private mode */ } }
@@ -795,7 +795,7 @@ function baccaratCard() {
 // Four machines on Gemini's cabinets (sltable.js). The engine picks every stop, line win, dial
 // segment, free spin and payout; this only plays them back and moves T. plainSlots() is the
 // simple view, kept for when the cabinets can't load.
-const SL_KEY = 'hourbook-slots';
+const SL_KEY = saveKey('hourbook-slots');
 const L = { machine: 'fruit', stakes: {}, result: null, busy: false };
 try { Object.assign(L, JSON.parse(localStorage.getItem(SL_KEY) || '{}'), { busy: false, result: null }); } catch { /* fresh */ }
 if (!SL.MACHINES[L.machine]) L.machine = 'fruit';

@@ -30,6 +30,23 @@ jobs:
         env:
           FIREBASE_CONFIG: ${{ secrets.FIREBASE_CONFIG || secrets.FIREBASE }}
         run: node tools/build-site.mjs
+      # The preview and qa branches, when they exist, go up beside the site at /preview/ and /qa/.
+      # They're built with no Firebase config, so they only ever run as the demo, with their own saved tables.
+      # A branch that fails its tests is left out and the real site still goes up.
+      - name: Build preview copies
+        run: |
+          for b in preview qa; do
+            git ls-remote --exit-code --heads origin "$b" > /dev/null || continue
+            git fetch --depth 1 origin "$b"
+            rm -rf "/tmp/$b" && git worktree add --detach "/tmp/$b" FETCH_HEAD
+            if (cd "/tmp/$b" && npm ci --no-audit --no-fund && npm test && node tools/build-site.mjs); then
+              mkdir -p "_site/$b" && cp -r "/tmp/$b/_site/." "_site/$b/"
+              sed -i 's#<head>#<head><meta name="robots" content="noindex">#' "_site/$b/index.html"
+              echo "Built the $b copy at /$b/"
+            else
+              echo "::warning::The $b branch did not pass its tests, so its copy was left out."
+            fi
+          done
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
