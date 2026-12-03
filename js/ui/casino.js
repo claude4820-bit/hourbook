@@ -43,6 +43,15 @@ const B = { stake: 10, round: null, shoe: null, busy: false, owed: 0, fresh: nul
 try { Object.assign(B, JSON.parse(localStorage.getItem(BJ_KEY) || '{}'), { busy: false, fresh: null }); } catch { /* fresh */ }
 function saveBJ() { try { localStorage.setItem(BJ_KEY, JSON.stringify({ stake: B.stake, round: B.round, shoe: B.shoe, owed: B.owed })); } catch { /* private mode */ } }
 
+/** Keeps a hand's payout off the balance until the dealer has played it out on the table,
+ *  so the header never tells the result first. The money is already paid; this only waits to show it. */
+let bjHid = 0, bjHidT = 0;
+function bjHide(v) {
+  S.hidden = Math.round(((S.hidden || 0) + v - bjHid) * 100) / 100 || 0; bjHid = v; changed('me');
+  clearTimeout(bjHidT);
+  if (v) bjHidT = setTimeout(() => bjHide(0), 20e3); // never longer than a hand can take
+}
+
 async function pay(amount) {
   B.owed = amount; saveBJ();
   try { await db().casino('bj', { payout: amount, round: true }); B.owed = 0; saveBJ(); } catch {
@@ -56,10 +65,11 @@ async function bjDeal() {
   B.busy = true; show();
   const r = BJ.deal(B.stake, B.shoe);
   B.shoe = r.shoe; saveBJ(); // the cards are used up either way
+  if (r.phase === 'done' && ui) bjHide(r.payout); // a natural: the payout shows once the cards are up
   try {
     await db().casino('bj', r.phase === 'done' ? { stake: B.stake, payout: r.payout, round: true } : { stake: B.stake });
     B.round = r; B.fresh = r;
-  } catch { toast('That hand didn\'t go through. Check your connection.'); }
+  } catch { bjHide(0); toast('That hand didn\'t go through. Check your connection.'); }
   B.busy = false; saveBJ(); show();
 }
 
@@ -73,7 +83,7 @@ async function bjMove(move) {
     if (extra) await db().casino('bj', { stake: extra });
     BJ.act(r, move);
     B.shoe = r.shoe; saveBJ();
-    if (r.phase === 'done') await pay(r.payout);
+    if (r.phase === 'done') { if (ui) bjHide(r.payout); await pay(r.payout); }
   } catch { toast('That move didn\'t go through. Try again.'); }
   B.busy = false; saveBJ(); show();
 }
@@ -143,6 +153,7 @@ function paint(r) {
 }
 
 function ending(r) {
+  if (bjHid) bjHide(0);
   r.hands.forEach((hd, j) => { const [kind, text] = OUTCOME[hd.result](hd); ui.setHandOutcome(j, kind, text); });
   ui.setActiveHand(null);
   const net = num2(r.payout - r.staked), dv = BJ.handValue(r.dealer).total;
