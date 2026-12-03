@@ -1655,7 +1655,7 @@ export function mount(container, handlers = {}) {
     const startTime = performance.now();
     const duration = 360;
     function step(now) {
-      const p = Math.min(1, (now - startTime) / duration);
+      const p = Math.max(0, Math.min(1, (now - startTime) / duration));
       const eased = 1 - Math.pow(1 - p, 3);
       state.displayedBalance = startVal + (target - startVal) * eased;
       el.balance.textContent = formatT(p === 1 ? target : Math.round(state.displayedBalance));

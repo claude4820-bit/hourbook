@@ -62,10 +62,21 @@ const rings = [];
 /** A ball touched peg (row, col) at x, y. */
 export function pegHit(row, col, x, y, now) {
   if (!reduced()) rings.push({ x, y, t0: now });
+  pegTick(row, col);
+}
+
+/** Just the marimba tick for peg (row, col): Gemini's board draws its own rings. */
+export function pegTick(row, col) {
   if (!soundOn) return;
   const mid = (row + 2) / 2;
   const edge = Math.min(1, Math.abs(col - mid) / Math.max(1, mid));
   tone(SCALE[Math.round(edge * (SCALE.length - 1))], 0.065, 0.03);
+}
+
+/** Just the landing chime for a drop of this kind. */
+export function landSound(kind) {
+  if (!soundOn) return;
+  if (kind === 'big') { tone(523.25, 0.16, 0.045); tone(659.25, 0.18, 0.045, 0.06); tone(783.99, 0.24, 0.05, 0.12); } else if (kind === 'win') { tone(440, 0.12, 0.035); tone(587.33, 0.16, 0.038, 0.06); } else tone(196, 0.07, 0.02, 0, 'sine');
 }
 
 /** Paint the fading rings. Drawn under the balls. */
@@ -100,9 +111,7 @@ export function trail(c, b, x, y, br) {
 /** What the drop paid, floating up from its slot: the gain for a win, a quiet "back" for the rest. */
 export function landed(b, slotEl) {
   const { mult, payout, kind } = b.res;
-  if (soundOn) {
-    if (kind === 'big') { tone(523.25, 0.16, 0.045); tone(659.25, 0.18, 0.045, 0.06); tone(783.99, 0.24, 0.05, 0.12); } else if (kind === 'win') { tone(440, 0.12, 0.035); tone(587.33, 0.16, 0.038, 0.06); } else tone(196, 0.07, 0.02, 0, 'sine');
-  }
+  landSound(kind);
   if (reduced() || !slotEl?.isConnected || !globalThis.document) return;
   const r = slotEl.getBoundingClientRect();
   if (!r.width) return;

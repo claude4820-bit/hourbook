@@ -2016,7 +2016,7 @@ export function mount(container, handlers = {}, options = {}) {
               resolve();
               return;
             }
-            const t = Math.min(1, (now - startTime) / duration);
+            const t = Math.max(0, Math.min(1, (now - startTime) / duration));
             if (t >= 0.74) {
               reelEl.classList.remove('slt-reel-fast');
             }
@@ -2128,7 +2128,7 @@ export function mount(container, handlers = {}, options = {}) {
             resolve({ segIndex: idx, mult });
             return;
           }
-          const t = Math.min(1, (now - startTime) / duration);
+          const t = Math.max(0, Math.min(1, (now - startTime) / duration));
           const eased = easeOutQuart(t);
           const cur = startAngle + (endAngle - startAngle) * eased;
           dialAngleDeg = cur;
@@ -2171,7 +2171,7 @@ export function mount(container, handlers = {}, options = {}) {
       const start = performance.now();
       const dur = 360;
       const tick = (now) => {
-        const t = Math.min(1, (now - start) / dur);
+        const t = Math.max(0, Math.min(1, (now - start) / dur));
         const val = from + (target - from) * (1 - Math.pow(1 - t, 3));
         elJpVal.textContent = formatAmount(Number.isInteger(target) ? Math.round(val) : val, currency);
         if (t < 1) {

@@ -575,6 +575,11 @@ button.ai:active { transform: scale(.985); }
 /* Slots (Gemini's sltable.js): the machine tabs, then the cabinet in its own glass. */
 .card.sltm { padding: 8px 6px 10px; }
 .sltm .slt-root { max-width: none; }
+/* Plinko (Gemini's plktable.js): our drop stats on top, the board, then the honest notes. */
+.card.plkm { padding: 10px 8px 10px; }
+.plkm .plk-root { max-width: none; }
+.plkm .pstats { margin-bottom: 8px; }
+.plktip { justify-content: space-between; font-size: 12px; margin: 8px 2px 0; }
 /* Baccarat: Player, Tie, Banker across, side bets under them, and a bead road of past results. */
 .bmain, .bside { display: grid; gap: 6px; margin-top: 6px; }
 .bmain { grid-template-columns: 1fr .8fr 1fr; }

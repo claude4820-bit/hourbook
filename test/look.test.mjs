@@ -206,6 +206,26 @@ test("Gemini's slot cabinets are looks only: no imports, network, saving or rand
   }
 });
 
+test("Gemini's Plinko board is looks only, with our rows and multipliers", async () => {
+  const { readFile } = await import('node:fs/promises');
+  const src = await readFile(new URL('../js/ui/plktable.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /\bimport\b|fetch\(|XMLHttpRequest|WebSocket|localStorage|sessionStorage|cookie|Math\.random|crypto|eval\(|new Function|db\(\)|firebase|https?:|url\(/, 'plktable.js stays on the page');
+  assert.doesNotMatch(src, /<(main|header|footer|section|nav|aside)\b/, 'no page landmarks inside the app');
+  assert.doesNotMatch(src, /[–—]/, 'no dashes in its words');
+  const exported = [...src.matchAll(/^export\s+(?:function|const|let)\s+(\w+)/gm)].map((m) => m[1]);
+  assert.deepEqual(exported, ['PLINKO_MULTIPLIERS', 'mount']);
+  const PL = await import('../js/core/plinko.js');
+  const UI = await import('../js/ui/plktable.js');
+  assert.deepEqual([...UI.PLINKO_MULTIPLIERS], PL.MULTS, 'the slots show our multipliers');
+  assert.equal(Number(src.match(/^const ROWS = (\d+);/m)[1]), PL.ROWS, 'and our rows of pegs');
+  // Its classes all start with plk-, so nothing it styles can reach the slots or the other tables.
+  const start = src.indexOf('style.textContent = `') + 'style.textContent = `'.length;
+  const css = src.slice(start, src.indexOf('document.head.appendChild(style)')).replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const m of css.matchAll(/^([^\s@}][^{]*)\{/gm)) {
+    for (const sel of m[1].split(',')) assert.match(sel.trim(), /^\.plk-|^\d+%|^from|^to/, `selector ${sel.trim()}`);
+  }
+});
+
 test("Gemini's roulette table is looks only: no imports, network, saving or randomness", async () => {
   const { readFile } = await import('node:fs/promises');
   const src = await readFile(new URL('../js/ui/rltable.js', import.meta.url), 'utf8');

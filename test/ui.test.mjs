@@ -127,18 +127,26 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
 
   // Play: drop a Plinko ball and let it land.
   await click(byText('nav.bot button', 'Play'));
-  assert.ok($('canvas.board'), 'plinko board');
+  const board = $('.plk-root');
+  assert.ok(board, "Gemini's plinko board");
+  assert.deepEqual($$('.plk-stake-btn').map((b) => Number(b.dataset.stake)), (await import('../js/core/plinko.js')).STAKES, 'stakes from our engine');
+  assert.equal($$('main').length, 1, 'the board brings no second <main>');
   assert.equal($('button.sndb').textContent, 'Sound off', 'sound starts off');
   await click($('button.sndb'));
   assert.equal($('button.sndb').textContent, 'Sound on');
   await click($('button.sndb'));
   assert.equal($('button.sndb').textContent, 'Sound off');
-  const drop = byText('button.btn', 'Drop');
+  const drop = $('.plk-drop-btn');
   (await import('../js/ui/state.js')).changed('clock'); await sleep(50);
-  assert.equal(byText('button.btn', 'Drop'), drop, 'the clock leaves Plinko alone');
+  assert.equal($('.plk-drop-btn'), drop, 'the clock leaves Plinko alone');
   await click(drop);
+  assert.ok($('.plk-air-dot-on'), 'a ball in the air');
   await sleep(2600);
   assert.ok(S.ledger.some((e) => e.kind === 'plinko'), 'plinko result saved');
+  assert.equal($('.plk-root'), board, 'the same board after the drop');
+  assert.equal($$('.plk-hist-pill').length, 1, 'the drop is in the history');
+  assert.match($('.plk-banner').textContent, /Won \+|Not this drop\./, 'the result shows');
+  assert.equal(S.hidden || 0, 0, 'nothing held back after landing');
 
   // Blackjack on Gemini's table: add a chip, deal, stand until the hand ends.
   await click(byText('.tabs button', 'Blackjack'));
