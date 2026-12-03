@@ -105,6 +105,9 @@ function weekBox(me) {
   const plinko = S.ledger.filter((e) => e.kind === 'plinko' && e.ts >= ws);
   const drops = plinko.reduce((s, e) => s + (e.drops || 0), 0);
   const plNet = plinko.reduce((s, e) => s + (e.delta || 0), 0);
+  const casino = S.ledger.filter((e) => e.kind === 'casino' && e.ts >= ws);
+  const rounds = casino.reduce((s, e) => s + (e.rounds || 0), 0);
+  const caNet = casino.reduce((s, e) => s + (e.delta || 0), 0);
   const duels = S.duels.filter((d) => d.status === 'done' && (d.endedAt || 0) >= ws && (d.by.uid === S.uid || d.to?.uid === S.uid));
   const dw = duels.filter((d) => d.winner === S.uid).length;
   const bb = bounceBack(S.bets.slice(0, 60));
@@ -116,6 +119,7 @@ function weekBox(me) {
     ['Bets · parlays', `${bets.length} · ${bets.filter((b) => b.legs.length > 1).length}`],
     ['Staked · back', `${Math.round(staked).toLocaleString('en-US')} · ${Math.round(back).toLocaleString('en-US')}`],
     ['Plinko', drops ? `${drops} drops · ${signedT(plNet)}` : '–'],
+    ['Casino', rounds ? `${rounds} rounds · ${signedT(caNet)}` : '–'],
     ['1v1s', duels.length ? `${dw}-${duels.length - dw}` : '–'],
     ['Pay this week', `${T(earned)} · ${hours(earned)}`],
   ];

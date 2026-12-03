@@ -221,6 +221,13 @@ export function createDemoStore() {
       st.plinkoStaked = (st.plinkoStaked || 0) + stake; st.plinkoReturned = (st.plinkoReturned || 0) + payout; st.drops = (st.drops || 0) + 1;
       save(); publish(['me', 'ledger']);
     }),
+    casino: (game, { stake = 0, payout = 0, round = false }) => later(() => {
+      credit(payout - stake, 'casino', { game, rounds: round ? 1 : 0 });
+      const st = data.me.stats;
+      st.casinoStaked = (st.casinoStaked || 0) + stake; st.casinoReturned = (st.casinoReturned || 0) + payout;
+      if (round) st[`${game}Rounds`] = (st[`${game}Rounds`] || 0) + 1;
+      save(); publish(['me', 'ledger']);
+    }),
     createDuel: ({ stake, kind, label }) => later(() => {
       credit(-stake, 'duel');
       data.duels.unshift({ id: `d${Date.now()}`, kind, label, stake, by: { uid: ME, name: 'You' }, status: 'open', claims: {}, paid: {}, createdAt: Date.now() });

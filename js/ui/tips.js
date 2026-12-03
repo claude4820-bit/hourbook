@@ -13,7 +13,7 @@ export const TIPS = {
   again: 'Bet again takes one tap on purpose, so there\'s less time to think it over.',
   dart: 'Dart bets as often as you do, with the same stakes, but on random picks from the same games.',
   steady: 'Steady You started on the same day as you and never placed a bet. Pay and interest only.',
-  house: 'Everything you\'ve put into bets and Plinko, minus everything paid back.',
+  house: 'Everything you\'ve put into bets, Plinko and the casino games, minus everything paid back.',
   debt: 'Below zero, the balance grows 3% a day until your pay clears it. Pay always clears debt before anything else.',
   pocket: 'Each time you play a bet here that you were going to make for real, those dollars stay with you.',
   hours: 'Every T is 7½ minutes of work, so 8 T is an hour.',

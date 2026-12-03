@@ -169,6 +169,21 @@ export function createFirebaseStore(config) {
       });
     }),
 
+    // Casino tables and slots: stake leaves the wallet now, payout comes back now.
+    // A blackjack hand takes its bet on the deal, doubles and splits when made, and pays at the end.
+    casino: (game, { stake = 0, payout = 0, round = false }) => serial(async () => {
+      const now = Date.now();
+      await runTransaction(db, async (tx) => {
+        const u = (await tx.get(userRef())).data();
+        const w = applyDelta(u.wallet, payout - stake, now, u.tz);
+        const patch = { wallet: w, 'stats.casinoStaked': increment(stake), 'stats.casinoReturned': increment(payout) };
+        if (round) patch[`stats.${game}Rounds`] = increment(1);
+        tx.update(userRef(), patch);
+        tx.set(doc(db, 'users', uid, 'ledger', `c-${game}-${Math.floor(now / 60000)}`),
+          { ts: now, kind: 'casino', game, delta: increment(payout - stake), rounds: increment(round ? 1 : 0), b: w.b }, { merge: true });
+      });
+    }),
+
     // Duels and props: the creator stakes on create, the other player on accept.
     createDuel: ({ stake, kind, label }) => serial(async () => {
       const now = Date.now();

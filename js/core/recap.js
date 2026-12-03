@@ -37,8 +37,8 @@ export function boxScore({ bets = [], plinko = {}, duels = [], wallet, steady, e
 
 /** House meter from running counters on the player doc. */
 export function houseTake(stats = {}) {
-  const staked = (stats.betStaked || 0) + (stats.plinkoStaked || 0);
-  const back = (stats.betReturned || 0) + (stats.plinkoReturned || 0);
+  const staked = (stats.betStaked || 0) + (stats.plinkoStaked || 0) + (stats.casinoStaked || 0);
+  const back = (stats.betReturned || 0) + (stats.plinkoReturned || 0) + (stats.casinoReturned || 0);
   return Math.round(staked - back);
 }
 
