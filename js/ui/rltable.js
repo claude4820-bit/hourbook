@@ -1120,7 +1120,7 @@ function createWheelEngine(canvas, getReducedMotion) {
 
       const step = (now) => {
         if (aborted) return;
-        const t = Math.min(1, (now - startTime) / duration);
+        const t = Math.max(0, Math.min(1, (now - startTime) / duration));
         const curWheel = wheelStart + (wheelEnd - wheelStart) * easeWheel(t);
         wheelAngle = curWheel;
 

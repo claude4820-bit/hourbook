@@ -5,8 +5,9 @@ import { ROWS, MULTS, MAX_BALLS, STAKES, drop } from '../core/plinko.js';
 import { maxStake } from '../core/wallet.js';
 import { T, signedT, hours } from './format.js';
 import { info, note } from './tips.js';
-import { soundPill, pegHit, paintRings, trail, landed } from './plinkofx.js';
+import { soundPill, pegHit, pegTick, landSound, paintRings, trail, landed } from './plinkofx.js';
 import { GAMES, gameTabs, casinoView } from './casino.js';
+import { mount as mountPlinko } from './plktable.js';
 
 // ---------- Plinko ----------
 const P = { canvas: null, ctx: null, balls: [], flashes: new Map(), hits: [], stake: 10, raf: 0, w: 0, hgt: 0, slotEls: [] };
@@ -127,7 +128,8 @@ function dropBall() {
   kick();
 }
 
-function plinkoCard() {
+/** The first Plinko board, kept as a fallback if Gemini's board can't be built. */
+function plainPlinko() {
   if (!P.canvas) {
     P.canvas = h('canvas.board');
     P.ctx = P.canvas.getContext?.('2d') || null;
@@ -153,6 +155,104 @@ function plinkoCard() {
     h('button.btn', { onclick: dropBall }, `Drop · ${T(P.stake)}`));
   queueMicrotask(() => { size(); draw(performance.now()); });  // draw() keeps a single loop via next()
   return node;
+}
+
+// ---------- Gemini's board (plktable.js), driven by drop() and the wallet ----------
+let pui = null, phost = null, pstatsBox = null, ptipBox = null;
+const T2 = (x) => `${(Math.round(x * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })} T`;
+
+function plkStats() {
+  const st = S.me?.stats || {};
+  const net = (st.plinkoReturned || 0) - (st.plinkoStaked || 0);
+  const best = Math.max(0, ...P.hits.map((x) => x.m));
+  return h('div.pstats',
+    h('div', h('div.k', 'Drops'), h('div.v.num', String(st.drops || 0))),
+    h('div', h('div.k', 'Net'), h('div.v.num', { class: net >= 0 ? 'pos' : 'neg' }, signedT(net))),
+    h('div', h('div.k', 'Best now'), h('div.v.num.gold', best ? `${best}x` : '–')));
+}
+
+function plkTips() {
+  const last = P.hits[0];
+  const key = last?.kind === 'ldw' ? 'ldw' : last?.near ? 'sixNext' : null;
+  if (!key) return [];
+  return [h('div.row.plktip', h('span.dim', key === 'ldw' ? `${last.m}x lit up, but paid back less than the ball cost.` : '6x sits right next to 16x.'), info(key)), note(key)].filter(Boolean);
+}
+
+const inAir = () => P.balls.filter((b) => !b.landed).length;
+
+function plkControls() {
+  if (!pui) return;
+  const w = liveWallet();
+  if (w) pui.setBalance(Math.round(w.b * 10) / 10);
+  pui.setStakeMax(w ? maxStake(w) : 0);
+  pui.setActions({ drop: inAir() < MAX_BALLS, stake: true });
+}
+
+function plkLand(b) {
+  if (b.landed) return;
+  b.landed = true;
+  P.balls = P.balls.filter((x) => x !== b);
+  if (b.failed) { pui?.showMessage("That drop didn't go through.", 'warn'); plkControls(); return; }
+  hide(b, b.saved ? 0 : b.stake);
+  const { slot, kind, mult, payout, nearMiss } = b.res;
+  if (pui) {
+    pui.flashSlot(slot, kind);
+    if (nearMiss) pui.showNearMiss(slot);
+    const net = Math.round((payout - b.stake) * 100) / 100;
+    if (net > 0) pui.showWin(net, `${mult}x · ${T2(payout)} back`);
+    else pui.showLoss(`${mult}x · ${T2(payout)} back`);
+  }
+  if (navigator.vibrate) navigator.vibrate(kind === 'big' ? [20, 40, 20] : 10);
+  landSound(kind);
+  P.hits.unshift({ m: mult, kind, near: nearMiss });
+  P.hits = P.hits.slice(0, 12);
+  pui?.setHistory(P.hits.map((x) => x.m));
+  changed('plinko');
+}
+
+function plkDrop() {
+  const w = liveWallet();
+  const stake = P.stake;
+  if (inAir() >= MAX_BALLS) return;
+  if (!w || stake > maxStake(w)) { pui.showMessage('Not enough balance for that drop.', 'warn'); return; }
+  const res = drop(stake);
+  const b = { path: res.path, res, stake, h: 0 };
+  P.balls.push(b);
+  hide(b, stake); // the stake leaves right away
+  // Save the result now, so closing the app mid-drop changes nothing. The balance shows it on landing.
+  db().plinko(stake, res.payout)
+    .then(() => { b.saved = true; hide(b, b.landed ? 0 : res.payout); })
+    .catch(() => { b.failed = true; hide(b, 0); toast('That drop did not go through. Check your connection.'); });
+  plkControls();
+  pui.dropBall(res.path).then(() => plkLand(b), () => plkLand(b));
+}
+
+function plinkoTable() {
+  if (!phost) {
+    pstatsBox = h('div');
+    const box = h('div');
+    ptipBox = h('div');
+    phost = h('div.card.plinko.plkm', pstatsBox, box, ptipBox);
+    pui = mountPlinko(box, {
+      onDrop: plkDrop,
+      onStake: (v) => { if (!STAKES.includes(v)) return; P.stake = v; pui.setStake(v); plkControls(); },
+    }, { currency: 'T', stakes: STAKES, initialStake: P.stake, stakeHint: (s) => hours(s), onPeg: pegTick });
+    pui.setHistory(P.hits.map((x) => x.m));
+  }
+  pstatsBox.replaceChildren(plkStats());
+  ptipBox.replaceChildren(...plkTips());
+  // After the redraw has put the board back on the page.
+  Promise.resolve().then(plkControls);
+  return phost;
+}
+
+function plinkoCard() {
+  try { return plinkoTable(); } catch (e) {
+    console.error(e);
+    try { pui?.destroy(); } catch { /* already gone */ }
+    pui = null; phost = null;
+    return plainPlinko();
+  }
 }
 
 // ---------- 1v1s ----------
