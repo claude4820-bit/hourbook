@@ -10,7 +10,7 @@ export const PAY_WEEKEND = 16;            // T per hour, Saturday and Sunday loc
 export const RATE_CHANGE_AT = Date.UTC(2026, 11, 2, 5, 0);
 export const OLD_PAY_WEEKDAY = 15;
 export const OLD_PAY_WEEKEND = 30;
-export const START_BALANCE = 360;
+export const START_BALANCE = 100;       // reset to 100 T for both players on Dec 3, 2026
 export const CREDIT_LIMIT = 1800;         // balance may go down to -1800
 export const T_MINUTES = 60 / PAY_WEEKDAY; // 1 T = 7.5 minutes of work (8 T is an hour)
 export const SAVE_RATE = Math.log(1.05) / (7 * DAY);   // per ms, continuous

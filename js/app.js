@@ -14,7 +14,7 @@ import { peerPayload } from './ui/days.js';
 import { syncNav, sheetDrag } from './ui/motion.js';
 import { startUpdates } from './ui/update.js';
 import { signInPlace, signInError } from './ui/signin.js';
-import { payRate, steady } from './core/wallet.js';
+import { payRate, steady, START_BALANCE } from './core/wallet.js';
 import { startOfLocalDay, nextLocalMidnight, localDateKey, HOUR } from './core/time.js';
 import { T, T1, hours } from './ui/format.js';
 
@@ -129,7 +129,7 @@ function welcomeView() {
     h('div.grab'),
     h('h3', 'Welcome to Hourbook'),
     rows.map(([k, v]) => h('div', { style: { padding: '8px 0', borderTop: '1px solid var(--line)' } }, h('b', k), h('div.muted', { style: { fontSize: '14px' } }, v))),
-    h('div.muted', { style: { fontSize: '14px', margin: '10px 0 14px' } }, `You start with ${T(360)}. That's ${hours(360)} of pay.`),
+    h('div.muted', { style: { fontSize: '14px', margin: '10px 0 14px' } }, `You start with ${T(START_BALANCE)}. That's ${hours(START_BALANCE)} of pay.`),
     h('button.btn', { onclick: close }, 'Let\'s go'));
 }
 

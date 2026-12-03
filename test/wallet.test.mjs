@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { accrue, newWallet, applyDelta, maxStake, steady, tToHours, payRate, CREDIT_LIMIT, RATE_CHANGE_AT } from '../js/core/wallet.js';
+import { accrue, newWallet as freshWallet, applyDelta, maxStake, steady, tToHours, payRate, CREDIT_LIMIT, RATE_CHANGE_AT } from '../js/core/wallet.js';
 import { zonedToUtc, nextLocalMidnight, isWeekend, localParts, startOfLocalWeek, HOUR, DAY } from '../js/core/time.js';
+// These math checks were written for a 360 T start; new wallets start at START_BALANCE.
+const newWallet = (t) => ({ ...freshWallet(t), b: 360 });
 
 const TZ = 'America/New_York';
 const close = (a, b, tol = 1e-6) => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(b)), `${a} vs ${b}`);
@@ -99,9 +101,13 @@ test('limit and stakes', () => {
 
 test('steady you and hours', () => {
   const start = zonedToUtc(2026, 12, 1, 0, 0, TZ);
-  close(steady(start, start + 7 * DAY, TZ).b, accrue(newWallet(start), start + 7 * DAY, TZ).b, 1e-12);
+  close(steady(start, start + 7 * DAY, TZ).b, accrue(freshWallet(start), start + 7 * DAY, TZ).b, 1e-12);
   assert.equal(tToHours(8), '1h');
   assert.equal(tToHours(100), '12h 30m');
   assert.equal(tToHours(4), '30m');
   assert.equal(tToHours(360), '45h');
+});
+
+test('new players start with 100 T', () => {
+  assert.equal(freshWallet(Date.UTC(2026, 11, 3)).b, 100);
 });

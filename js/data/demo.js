@@ -1,7 +1,7 @@
 // Demo store: everything in this browser, with made-up games that start and
 // finish within minutes, and a stand-in Ram who accepts duels. Same interface
 // as firebase.js, so every screen can be tried before any account exists.
-import { newWallet, applyDelta } from '../core/wallet.js';
+import { newWallet, applyDelta, START_BALANCE } from '../core/wallet.js';
 import { settleBet } from '../core/settle.js';
 import { localDateKey, HOUR } from '../core/time.js';
 import { noVig } from '../core/odds.js';
@@ -78,7 +78,7 @@ function finish(g, r) {
 function history(now, created, tz, seed) {
   const r = rnd(seed);
   let w = newWallet(created);
-  const ledger = [{ ts: created, kind: 'start', delta: 360, b: 360 }];
+  const ledger = [{ ts: created, kind: 'start', delta: START_BALANCE, b: START_BALANCE }];
   const bets = [];
   const events = [];
   for (let t = created + 5 * HOUR; t < now - 5 * HOUR; t += (3 + r() * 9) * HOUR) {
