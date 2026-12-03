@@ -156,6 +156,7 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   assert.deepEqual($$('.lobby .ltile .lt-name').map((el) => el.textContent), GAMES.map(([, n]) => n), 'a tile for each game, in order');
   assert.ok($('.lobby.enter'), 'the tiles rise in when Play opens');
   assert.deepEqual($$('.lobby .ltile').map((el) => el.style.getPropertyValue('--i')), GAMES.map((g, i) => String(i)), 'the tiles rise one after another');
+  assert.deepEqual($$('.lc-slot').map((el) => el.style.getPropertyValue('--a')), GAMES.map((g, i) => (i * 72) + 'deg'), 'each game stands at its own place on the ring');
   assert.equal($('.lt-slots [data-pot]').textContent, potText(), 'the Slots tile shows the shared jackpot');
   assert.ok(!$('.plk-root') && !$('.lstrip'), 'no game and no strip until one is picked');
   assert.match($('.lobby').style.getPropertyValue('--t0'), /^-\d+ms$/, 'the motifs run off one clock');
@@ -167,6 +168,15 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   assert.equal($('.ltile.lt-plinko'), tile, 'a balance update keeps the same tiles, so a tap is never lost');
   await sleep(900);
   assert.ok(!$('.lobby.enter'), 'the rise plays once');
+
+  // On the showcase ring only the front game opens; a tap on a side game turns it forward.
+  await click($$('.lc-dot')[0]); await sleep(700);
+  assert.ok($('.lc-slot.front .lt-plinko'), 'a dot turns its game to the front');
+  await click($('.ltile.lt-baccarat'));
+  assert.ok(!$('.lstrip'), 'a side game does not open on a tap');
+  await sleep(700);
+  assert.ok($('.lc-slot.front .lt-baccarat'), 'it turns to the front instead');
+  await click($$('.lc-dot')[0]); await sleep(700);
 
   // Play: open Plinko from its tile, drop a ball and let it land.
   await click($('.ltile.lt-plinko'));
@@ -355,6 +365,7 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   await click($('.lstrip .ls-all'));
   assert.ok($('.lobby.enter') && !$('.lstrip') && !$('.slt-root'), 'back on the lobby');
   assert.equal($('.lt-slots [data-pot]').textContent, '999.5 T', 'the tile has the same jackpot as the cabinet');
+  await sleep(900); await click($$('.lc-dot')[4]); await sleep(700);
   await click($('.ltile.lt-slots'));
   assert.equal($('.slt-root'), vaultRoot, 'Slots reopens on the same cabinet');
 

@@ -778,6 +778,44 @@ button.ai:active { transform: scale(.985); }
   animation: lt-jp-dot 2s ease-in-out infinite; animation-delay: var(--t0, 0ms); }
 @keyframes lt-jp-dot { 50% { opacity: .35; } }
 
+/* ---------- Showcase lobby (preview copy): the games stand on a ring you can turn ---------- */
+.lobby.lshow { display: block; margin-bottom: 12px; }
+.lc-stage { position: relative; height: 270px; margin: -4px -12px 0; overflow: hidden; perspective: 900px; perspective-origin: 50% 34%;
+  touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+.lc-ring { position: absolute; left: 50%; top: 24px; width: 0; height: 0; transform-style: preserve-3d; will-change: transform; }
+.lc-slot { position: absolute; left: -82px; top: 0; width: 164px; height: 206px; transform: rotateY(var(--a)) translateZ(158px);
+  -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+.lshow .ltile { width: 100%; height: 100%; min-height: 0; box-shadow: 0 18px 34px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .08); }
+.lc-slot.back { pointer-events: none; }
+.lshow .lc-slot.front .ltile { border-color: var(--edge); box-shadow: 0 22px 44px rgba(0, 0, 0, .55), 0 0 0 1px var(--edge), 0 0 34px var(--tint), inset 0 1px 0 rgba(255, 255, 255, .1); }
+.lshow .lt-art { margin-top: 16px; }
+.lshow .lt-txt { margin-top: auto; padding: 0 13px 14px; }
+.lshow .lt-name { font-size: 17px; }
+.lshow .lt-slots { grid-column: auto; flex-direction: column; align-items: stretch; min-height: 0; }
+.lshow .lt-slots .lt-art { width: auto; height: 104px; margin-top: 8px; }
+.lshow .lt-slots .lt-txt { padding: 0 13px 14px; }
+.lc-shade { position: absolute; inset: 0; z-index: 2; border-radius: inherit; pointer-events: none; background: #05070a; opacity: calc((1 - var(--f, 1)) * .72); }
+.lc-floor { position: absolute; left: 50%; top: 206px; width: 320px; height: 70px; margin-left: -160px; border-radius: 50%; pointer-events: none;
+  color: var(--fc, var(--volt)); background: radial-gradient(closest-side, currentColor, transparent); opacity: .26; transition: color .45s ease; }
+.lc-spot { position: absolute; left: 50%; top: -12px; width: 280px; height: 290px; margin-left: -140px; pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .075), rgba(255, 255, 255, 0) 88%); clip-path: polygon(41% 0, 59% 0, 100% 100%, 0 100%); }
+.lshow.enter .lc-stage { animation: lc-in .5s ease backwards; }
+@keyframes lc-in { from { opacity: 0; } }
+.lc-bar { display: flex; align-items: center; gap: 12px; margin-top: 2px; }
+.lc-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.lc-sub { font: 600 11.5px/1.2 var(--mono); color: var(--tx2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lc-dots { display: flex; gap: 4px; margin-left: -6px; }
+.lc-dot { width: 26px; height: 22px; display: grid; place-items: center; }
+.lc-dot::before { content: ""; width: 7px; height: 7px; border-radius: 4px; background: rgba(255, 255, 255, .22); transition: width .25s ease, background-color .25s ease, box-shadow .25s ease; }
+.lc-dot.on::before { width: 20px; background: var(--fc, var(--volt)); box-shadow: 0 0 10px var(--fc, var(--volt)); }
+.lc-play { flex: none; height: 50px; padding: 0 20px; border-radius: 15px; display: flex; align-items: center; gap: 6px; font-weight: 800; font-size: 15.5px;
+  background: var(--fc, var(--volt)); color: var(--volt-ink); box-shadow: 0 8px 24px rgba(0, 0, 0, .35), 0 0 22px color-mix(in srgb, var(--fc, var(--volt)) 35%, transparent);
+  transition: background-color .35s ease, transform .12s; }
+.lc-play:active { transform: scale(.97); }
+.lc-play .lc-pl { opacity: .65; font-weight: 700; }
+.lc-play:focus-visible, .lc-dot:focus-visible { outline: 2px solid var(--volt); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .lc-floor, .lc-dot::before, .lc-play { transition: none; } }
+
 /* Opening a game from the lobby or the strip. */
 .gview.genter { animation: g-in .34s cubic-bezier(.2, .8, .2, 1) backwards; }
 @keyframes g-in { from { opacity: 0; transform: translateY(10px) scale(.985); } }
