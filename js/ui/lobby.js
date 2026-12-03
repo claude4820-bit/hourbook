@@ -81,11 +81,15 @@ function tile(k, name, i) {
 // so a score or balance update can't swap a tile out from under a finger mid-tap.
 let lobbyEl = null, stripEl = null, stripFor = null;
 
+const still = () => !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+
 export function lobbyView() {
   db()?.watchJackpot?.();
   const tapped = takeEntering();
   if (!wasOpen || tapped || !lobbyEl) {
-    const el = h('div.lobby.enter', GAMES.map(([k, name], i) => tile(k, name, i)));
+    const el = still()
+      ? h('div.lobby.enter', GAMES.map(([k, name], i) => tile(k, name, i)))
+      : showcase();
     // The rise plays once; a later redraw only moves the same tiles.
     setTimeout(() => el.classList.remove('enter'), 900);
     lobbyEl = el;
@@ -93,6 +97,127 @@ export function lobbyView() {
     for (const v of lobbyEl.querySelectorAll('[data-pot]')) v.textContent = potText();
   }
   return withClock(lobbyEl);
+}
+
+// ---------- Showcase: the games stand on a slowly turning ring ----------
+// Swipe to turn it, tap a tile to open that game. The ring only moves tiles; opening a
+// game goes through the same go() as the plain grid. Reduced motion gets the grid.
+const STEP = 360 / GAMES.length;
+const RADIUS = 158;
+const GLOW = { plinko: '#b8ff2c', bj: '#4fe39a', roulette: '#ff6680', baccarat: '#6bb8ff', slots: '#ffc845' };
+let front = 0; // the game facing you, kept between visits
+let touched = false; // after the first swipe or tap the ring stops turning by itself
+
+function showcase() {
+  const n = GAMES.length;
+  let rot = (front - 2) * STEP, target = front * STEP, raf = 0, last = 0;
+  let drag = null, moved = false, shown = -1;
+  const slots = GAMES.map(([k, name], i) => {
+    const t = tile(k, name, i);
+    t.append(h('span.lc-shade', { 'aria-hidden': 'true' }));
+    t.addEventListener('click', (e) => { if (moved) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+    t.addEventListener('focus', () => { if (!drag) { touched = true; turnTo(i); } });
+    return h('div.lc-slot', { style: { '--a': `${i * STEP}deg` } }, t);
+  });
+  const ring = h('div.lc-ring', slots);
+  const floor = h('div.lc-floor', { 'aria-hidden': 'true' });
+  const dots = GAMES.map(([k, name], i) => h('button.lc-dot', { 'aria-label': `Show ${name}`, onclick: () => { touched = true; turnTo(i); } }));
+  const playName = h('b');
+  const playSub = h('span.lc-sub');
+  const play = h('button.lc-play', { onclick: () => go(GAMES[front][0]) }, h('span.lc-pl', 'Play'), playName);
+  const stage = h('div.lc-stage', { role: 'group', 'aria-label': 'Games. Swipe to turn, tap one to play.' },
+    h('div.lc-spot', { 'aria-hidden': 'true' }), floor, ring);
+  const bar = h('div.lc-bar', h('div.lc-info', playSub, h('div.lc-dots', dots)), play);
+  const el = h('div.lobby.lshow.enter', stage, bar);
+
+  const norm = (d) => ((d % 360) + 540) % 360 - 180;
+  function paint() {
+    ring.style.transform = `translateZ(${-RADIUS}px) rotateY(${-rot}deg)`;
+    for (let i = 0; i < n; i++) {
+      const f = Math.cos((norm(i * STEP - rot) * Math.PI) / 180);
+      slots[i].style.setProperty('--f', Math.max(0, f).toFixed(3));
+    }
+    const at = ((Math.round(rot / STEP) % n) + n) % n;
+    if (at !== shown) {
+      shown = at; front = at;
+      const [k, name] = GAMES[at];
+      slots.forEach((s, i) => s.classList.toggle('front', i === at));
+      dots.forEach((d, i) => d.classList.toggle('on', i === at));
+      playName.textContent = name;
+      playSub.textContent = INFO[k].sub;
+      el.style.setProperty('--fc', GLOW[k]);
+    }
+  }
+  function frame(now) {
+    raf = 0;
+    if (!el.isConnected && last) { last = 0; return; } // the lobby closed; it starts again when shown
+    const dt = last ? Math.min(64, now - last) : 16;
+    last = now;
+    if (!drag) rot += (target - rot) * (1 - Math.exp(-dt / 120));
+    if (Math.abs(target - rot) < 0.05 && !drag) rot = target;
+    paint();
+    if (drag || rot !== target) raf = requestAnimationFrame(frame);
+    else last = 0;
+  }
+  const wake = () => { if (!raf && globalThis.requestAnimationFrame) raf = requestAnimationFrame(frame); };
+  function turnTo(i) {
+    const want = i * STEP;
+    target = rot + norm(want - rot);
+    wake();
+  }
+
+  // Swipe: the ring follows the finger, then settles on the nearest game, carried a little by speed.
+  stage.addEventListener('pointerdown', (e) => {
+    if (e.button > 0) return;
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, rot, v: 0, t: performance.now(), lx: e.clientX, side: false };
+    moved = false;
+  });
+  stage.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.side) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { drag = null; return; } // a scroll, not a swipe
+      if (Math.abs(dx) < 8) return;
+      drag.side = true; moved = true; touched = true;
+      try { stage.setPointerCapture(e.pointerId); } catch { /* the finger already left */ }
+    }
+    const now = performance.now();
+    const step = -(e.clientX - drag.lx) * 0.42;
+    drag.v = 0.7 * drag.v + 0.3 * (step / Math.max(1, now - drag.t));
+    drag.t = now; drag.lx = e.clientX;
+    rot = drag.rot - dx * 0.42; target = rot;
+    wake();
+  });
+  const letGo = () => {
+    if (!drag) return;
+    const carry = drag.side ? Math.max(-1.6, Math.min(1.6, drag.v)) * 200 : 0;
+    drag = null;
+    target = Math.round((rot + carry) / STEP) * STEP;
+    wake();
+    setTimeout(() => { moved = false; }, 60);
+  };
+  stage.addEventListener('pointerup', letGo);
+  stage.addEventListener('pointercancel', letGo);
+  stage.addEventListener('lostpointercapture', letGo);
+  stage.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault(); touched = true;
+    const i = ((front + (e.key === 'ArrowRight' ? 1 : -1)) % n + n) % n;
+    turnTo(i);
+    slots[i].firstChild.focus({ preventScroll: true });
+  });
+
+  // Until the first touch, the ring turns to the next game every few seconds.
+  const tick = () => {
+    if (lobbyEl !== el) return;
+    if (el.isConnected && !touched && !drag && globalThis.document?.visibilityState !== 'hidden') turnTo((front + 1) % n);
+    if (!touched) setTimeout(tick, 4200);
+  };
+  setTimeout(tick, 4200);
+
+  paint();
+  wake();
+  return el;
 }
 
 /** The compact strip above an open game: back to all games, or straight to another. */
