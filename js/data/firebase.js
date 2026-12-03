@@ -7,7 +7,7 @@ import {
   initializeFirestore, persistentLocalCache, doc, collection, getDoc, setDoc, updateDoc, onSnapshot,
   query, where, orderBy, limit, runTransaction, increment,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { newWallet, applyDelta } from '../core/wallet.js';
+import { newWallet, applyDelta, START_BALANCE } from '../core/wallet.js';
 import { localDateKey, DAY } from '../core/time.js';
 
 export function createFirebaseStore(config) {
@@ -42,7 +42,7 @@ export function createFirebaseStore(config) {
         name: (user.displayName || email).split(' ')[0], email, role, tz: tz(), createdAt: now, lastSeen: now,
         wallet: newWallet(now), stats: {}, settings: { wage: 15, sharing: false, pin: null },
       });
-      await setDoc(doc(collection(ref, 'ledger')), { ts: now, kind: 'start', delta: 360, b: 360 });
+      await setDoc(doc(collection(ref, 'ledger')), { ts: now, kind: 'start', delta: START_BALANCE, b: START_BALANCE });
     } else {
       const d = snap.data();
       const patch = { lastSeen: now, role };
