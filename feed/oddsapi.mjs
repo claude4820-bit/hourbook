@@ -63,8 +63,9 @@ export function h2h(event) {
 /** Attach odds to UFC games from ESPN. Mutates and returns the games. */
 export function attachFightOdds(games, oddsEvents) {
   for (const g of games) {
-    if (g.status !== 'pre') continue;
-    for (const ev of oddsEvents) {
+    // Only UFC fights have two named fighters; team games use home/away.
+    if (g.sport !== 'ufc' || g.status !== 'pre' || !g.a?.name || !g.b?.name) continue;
+    for (const ev of oddsEvents || []) {
       if (!samePair(g.a.name, g.b.name, ev.home_team, ev.away_team)) continue;
       const p = h2h(ev);
       if (!p) continue;
