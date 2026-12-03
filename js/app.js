@@ -62,8 +62,9 @@ async function boot() {
   changed('auth');
 }
 
-// A finger on a button holds back redraws from scores, the clock and the AI calls (see render),
-// so the button it pressed is still the one under it when the tap lands. They catch up just after.
+// A finger on a button holds back redraws of the page (see render), so the button it pressed is
+// still the one under it when the tap lands. The click lets go before its own handler runs, and
+// whatever waited is drawn in the same frame as the tap's own change.
 let pressing = false, missed = false, pressT = 0;
 function letGo() {
   clearTimeout(pressT);
@@ -80,6 +81,7 @@ function holdPresses() {
   const up = () => { if (!pressing) return; clearTimeout(pressT); pressT = setTimeout(letGo, 200); };
   document.addEventListener('pointerup', up, true);
   document.addEventListener('pointercancel', up, true);
+  document.addEventListener('click', () => { if (pressing) letGo(); }, true);
 }
 
 /** Something the player is in the middle of, which a reload would throw away or interrupt. */
@@ -482,8 +484,9 @@ function render(keys) {
   // The shared jackpot is updated in place for the same reason.
   const quiet = !keys.has('all') && only('games', 'clock', 'jackpot', 'picks');
   const atTable = S.ui.tab === 'play' && quiet;
-  // While a finger is on a button, those same background changes wait, so the button is still there when the tap lands.
-  const held = pressing && quiet;
+  // While a finger is on a button, nothing redraws the page under it (a score, a settled bet, the other player),
+  // so the button is still there when the tap lands. The tap itself lets go first, so its own change shows at once.
+  const held = pressing && !keys.has('all');
   if (held) missed = true;
   if (keys.has('jackpot')) refreshPot();
   if (!only('sheet', 'toast', 'tips', 'intro')) {
