@@ -239,7 +239,8 @@ function plinkoTable() {
     }, { currency: 'T', stakes: STAKES, initialStake: P.stake, stakeHint: (s) => hours(s), onPeg: pegTick });
     pui.setHistory(P.hits.map((x) => x.m));
   }
-  pstatsBox.replaceChildren(plkStats());
+  // The saved drop reaches the stats before its ball lands, so hold them until every ball is down.
+  if (!inAir() || !pstatsBox.firstChild) pstatsBox.replaceChildren(plkStats());
   ptipBox.replaceChildren(...plkTips());
   // After the redraw has put the board back on the page.
   Promise.resolve().then(plkControls);

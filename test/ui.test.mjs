@@ -139,10 +139,15 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   const drop = $('.plk-drop-btn');
   (await import('../js/ui/state.js')).changed('clock'); await sleep(50);
   assert.equal($('.plk-drop-btn'), drop, 'the clock leaves Plinko alone');
+  const dropsNow = () => $('.plkm .pstats .v').textContent;
+  const dropsBefore = dropsNow();
   await click(drop);
   assert.ok($('.plk-air-dot-on'), 'a ball in the air');
-  await sleep(2600);
+  await sleep(300);
   assert.ok(S.ledger.some((e) => e.kind === 'plinko'), 'plinko result saved');
+  assert.equal(dropsNow(), dropsBefore, 'the stats wait for the ball');
+  await sleep(2300);
+  assert.equal(Number(dropsNow()), Number(dropsBefore) + 1, 'the stats count the drop once it lands');
   assert.equal($('.plk-root'), board, 'the same board after the drop');
   assert.equal($$('.plk-hist-pill').length, 1, 'the drop is in the history');
   assert.match($('.plk-banner').textContent, /Won \+|Not this drop\./, 'the result shows');
