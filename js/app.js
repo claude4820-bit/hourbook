@@ -1,7 +1,7 @@
 // Hourbook app shell: sign-in gate, header, tabs, bet slip sheet, toasts.
 import config from './config.js';
 import { h, mount, icon } from './ui/dom.js';
-import { S, setStore, db, onRender, changed, tz, liveWallet, toast, getToasts, dropToast, balanceTick } from './ui/state.js';
+import { S, setStore, db, onRender, changed, tz, liveWallet, toast, getToasts, dropToast, balanceTick, playsOpen } from './ui/state.js';
 import { todayView } from './ui/today.js';
 import { slipView, slipBar } from './ui/slip.js';
 import { betsView } from './ui/bets.js';
@@ -88,7 +88,7 @@ function holdPresses() {
 function isBusy() {
   const a = document.activeElement;
   const typing = !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
-  return !!(S.ui.sheet || S.ui.slip.length || S.hidden || S.ui.intro || typing || casinoBusy());
+  return !!(S.ui.sheet || S.ui.slip.length || S.hidden || playsOpen() || S.ui.intro || typing || casinoBusy());
 }
 
 // ---------- watching games, Free 5, duels ----------
