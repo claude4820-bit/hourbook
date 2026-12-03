@@ -889,7 +889,7 @@ nav.bot button.got svg { filter: drop-shadow(0 0 6px var(--cyan)); }
 
 /* ---------- 1v1 face-off: You and the other player slide in, VS lands between them ---------- */
 .faceoff { position: fixed; inset: 0; z-index: 70; pointer-events: none; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; }
-.faceoff .fo-scrim { position: absolute; inset: 0; background: radial-gradient(120% 70% at 50% 46%, rgba(7, 9, 13, .55), rgba(7, 9, 13, .88)); }
+.faceoff .fo-scrim { position: absolute; inset: 0; background: radial-gradient(120% 70% at 50% 46%, rgba(7, 9, 13, .8), rgba(7, 9, 13, .94)); }
 .faceoff .fo-row { position: relative; display: flex; align-items: center; justify-content: center; gap: 18px; width: 100%; max-width: 420px; padding: 0 18px; }
 .faceoff .fo-side { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; will-change: transform, opacity; }
 .faceoff .fo-av { width: 78px; height: 78px; border-radius: 50%; display: grid; place-items: center; font: 900 34px/1 var(--mono);
