@@ -77,22 +77,36 @@ function tile(k, name, i) {
 }
 
 /** The lobby: every game as a tile, Slots last and wide with the live jackpot. */
+// The tiles and the strip are built once and kept across redraws, like the game tables,
+// so a score or balance update can't swap a tile out from under a finger mid-tap.
+let lobbyEl = null, stripEl = null, stripFor = null;
+
 export function lobbyView() {
   db()?.watchJackpot?.();
   const tapped = takeEntering();
-  const enter = !wasOpen || tapped;
-  return withClock(h(`div.lobby${enter ? '.enter' : ''}`,
-    GAMES.map(([k, name], i) => tile(k, name, i))));
+  if (!wasOpen || tapped || !lobbyEl) {
+    const el = h('div.lobby.enter', GAMES.map(([k, name], i) => tile(k, name, i)));
+    // The rise plays once; a later redraw only moves the same tiles.
+    setTimeout(() => el.classList.remove('enter'), 900);
+    lobbyEl = el;
+  } else {
+    for (const v of lobbyEl.querySelectorAll('[data-pot]')) v.textContent = potText();
+  }
+  return withClock(lobbyEl);
 }
 
 /** The compact strip above an open game: back to all games, or straight to another. */
 export function gameStrip(cur) {
-  return withClock(h('div.lstrip', { role: 'group', 'aria-label': 'Games' },
-    h('button.ls.ls-all', { 'aria-label': 'All games', onclick: () => go('lobby') },
-      h('span.ls-ic', { 'aria-hidden': 'true', html: MINI.all }), h('span.ls-n', 'All')),
-    GAMES.map(([k, name]) => h(`button.ls.ls-${k}${k === cur ? '.on' : ''}`, { 'aria-pressed': String(k === cur), onclick: () => go(k) },
-      h('span.ls-ic', { 'aria-hidden': 'true', html: MINI[k] }), h('span.ls-n', name),
-      k === 'slots' ? h('i.ls-jp', { 'aria-hidden': 'true' }) : null))));
+  if (!stripEl || stripFor !== cur) {
+    stripFor = cur;
+    stripEl = h('div.lstrip', { role: 'group', 'aria-label': 'Games' },
+      h('button.ls.ls-all', { 'aria-label': 'All games', onclick: () => go('lobby') },
+        h('span.ls-ic', { 'aria-hidden': 'true', html: MINI.all }), h('span.ls-n', 'All')),
+      GAMES.map(([k, name]) => h(`button.ls.ls-${k}${k === cur ? '.on' : ''}`, { 'aria-pressed': String(k === cur), onclick: () => go(k) },
+        h('span.ls-ic', { 'aria-hidden': 'true', html: MINI[k] }), h('span.ls-n', name),
+        k === 'slots' ? h('i.ls-jp', { 'aria-hidden': 'true' }) : null)));
+  }
+  return withClock(stripEl);
 }
 
 /** The header line over the lobby. */

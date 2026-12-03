@@ -143,13 +143,20 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   S.jackpot = { ...S.jackpot, pot: 4321.5 };
   ping('jackpot'); await sleep(50);
   assert.equal($('.lt-slots [data-pot]').textContent, '4,321.5 T', 'the jackpot updates in place');
+  const tile = $('.ltile.lt-plinko');
   ping('me'); await sleep(50);
-  assert.ok($('.lobby') && !$('.lobby').classList.contains('enter'), 'a redraw does not replay the rise');
+  assert.equal($('.ltile.lt-plinko'), tile, 'a balance update keeps the same tiles, so a tap is never lost');
+  await sleep(900);
+  assert.ok(!$('.lobby.enter'), 'the rise plays once');
 
   // Play: open Plinko from its tile, drop a ball and let it land.
   await click($('.ltile.lt-plinko'));
   assert.ok($('.lstrip .ls-plinko.on'), 'the strip marks Plinko');
   assert.ok($('.gview.genter'), 'the game slides in');
+  const stripBtn = $('.lstrip .ls-bj');
+  ping('me'); await sleep(50);
+  assert.equal($('.lstrip .ls-bj'), stripBtn, 'the strip stays put through a redraw too');
+  assert.ok(!$('.gview.genter'), 'and the slide plays once');
   const board = $('.plk-root');
   assert.ok(board, "Gemini's plinko board");
   assert.deepEqual($$('.plk-stake-btn').map((b) => Number(b.dataset.stake)), (await import('../js/core/plinko.js')).STAKES, 'stakes from our engine');
