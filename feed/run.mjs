@@ -234,8 +234,9 @@ await syncPlayers();
 const rulesHash = await syncRules(meta);
 let games = await fetchEspn();
 const { out: fights, updates } = await fightOdds(meta);
-attachFightOdds(games, fights.ufc);
-games.push(...boxingGames(fights.boxing, now));
+// A problem with fight odds must never stop games, scores and bets from updating.
+try { attachFightOdds(games, fights.ufc); } catch (e) { log('fight odds skipped:', e.message); }
+try { games.push(...boxingGames(fights.boxing, now)); } catch (e) { log('boxing skipped:', e.message); }
 await upsertGames(games);
 await ageBoxing();
 await settleAll();

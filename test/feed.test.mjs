@@ -51,6 +51,16 @@ test('fight odds attach by last name, accents ignored', () => {
   assert.equal(box[0].sport, 'boxing');
 });
 
+test('fight odds skip team games instead of crashing the feed', () => {
+  const team = { id: 'nba-1', sport: 'nba', status: 'pre', home: { name: 'A' }, away: { name: 'B' } };
+  const fight = parseUfcScoreboard(fx('ufc.json'))[2];
+  const events = [{ id: 'x', commence_time: '2026-12-05T20:00:00Z', home_team: 'Robert Bryczek', away_team: 'Anvarbek Daniyalbekov', bookmakers: [
+    { key: 'draftkings', markets: [{ key: 'h2h', outcomes: [{ name: 'Robert Bryczek', price: 160 }, { name: 'Anvarbek Daniyalbekov', price: -190 }] }] }] }];
+  assert.doesNotThrow(() => attachFightOdds([team, fight], events));
+  assert.equal(team.fight, undefined);
+  assert.equal(fight.fight.odds.a, -190);
+});
+
 test('a real-shaped final settles a bet placed on the pre-game lines', () => {
   const [pre] = parseTeamScoreboard(fx('nba.json'), 'nba');
   const now = pre.start - 3600e3;
