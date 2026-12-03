@@ -2,7 +2,7 @@
 // this file only shows them and moves T in and out of the wallet.
 // Visual modules (for example from a designer) can drop in later: every update goes through show().
 import { h } from './dom.js';
-import { S, changed, db, liveWallet, toast, saveKey, showsBalance, holdPay } from './state.js';
+import { S, changed, db, liveWallet, toast, saveKey, showsBalance, holdPay, playStarted } from './state.js';
 import { maxStake } from '../core/wallet.js';
 import { T, signedT, hours } from './format.js';
 import { label, red, rank, suit } from '../core/cards.js';
@@ -415,10 +415,7 @@ function rlOutside(spec, text) {
 
 // The wheel table from rltable.js (designed with Gemini). Our engine picks the pocket and the wallet
 // moves the T; the table only draws the chips and runs the ball into the pocket it is handed.
-let rui = null, rhost = null, rnote = null, rspinning = false, rAfter = false, rHid = 0;
-
-/** Keeps a spin's result off the balance until the ball lands, the way a falling Plinko ball does. */
-function rlHide(v) { S.hidden = (S.hidden || 0) + v - rHid; rHid = v; changed('me'); }
+let rui = null, rhost = null, rnote = null, rspinning = false, rAfter = false;
 
 function rlControls() {
   if (!rui) return;
@@ -455,25 +452,26 @@ async function rlTableSpin() {
     R.bets = []; saveRL(); rlControls(); toast('Those bets were cleared. Place them again.'); return;
   }
   rspinning = true; R.busy = true;
-  rlHide(stake); // the stake leaves the balance right away
+  const res = RL.settle(bets, RL.spin());
+  // The stake leaves the balance right away; the result shows when the ball lands.
+  const play = playStarted('rouletteRounds', stake, res.payout);
   rlControls();
   rui.setPhase('spinning');
   const card = rhost?.querySelector('.hbr-wheel-card');
   const box = card?.getBoundingClientRect?.();
   if (box && (box.top < 60 || box.bottom > (window.innerHeight || 800) - 70)) card.scrollIntoView?.({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
-  const res = RL.settle(bets, RL.spin());
   let saved = false;
   try {
     // Saved before the ball runs, so closing the app mid-spin changes nothing.
     await db().casino('roulette', { stake, payout: res.payout, round: true });
     saved = true;
-    rlHide(res.payout); // the balance holds the result now; it shows when the ball lands
-  } catch { rlHide(0); toast('That spin didn\'t go through. Check your connection.'); }
+    play.saved();
+  } catch { play.failed(); toast('That spin didn\'t go through. Check your connection.'); }
   R.busy = false;
   if (saved) {
     R.prev = R.bets.map(cloneBet); R.result = res; R.last = [res.pocket, ...R.last].slice(0, 12); saveRL();
     try { await rui.spinTo(RL.name(res.pocket)); } catch (e) { console.error(e); }
-    rlHide(0);
+    play.reveal();
     rui.setHistory(R.last.map(RL.name));
     rlShowResult(res);
     winMoment({ stake: res.staked, payout: res.payout, what: pocketName(res.pocket) });
@@ -655,10 +653,7 @@ function plainBaccarat() {
 
 // The baccarat table from bctable.js (designed with Gemini). Our engine deals every card and settles
 // every bet, and the wallet moves the T; the table only shows the cards and results it is handed.
-let cui = null, chost = null, cnote = null, cdealing = false, cAfter = false, cHid = 0;
-
-/** Keeps a hand's result off the balance until its cards are face up. */
-function bcHide(v) { S.hidden = (S.hidden || 0) + v - cHid; cHid = v; changed('me'); }
+let cui = null, chost = null, cnote = null, cdealing = false, cAfter = false;
 
 const bcShoeLevel = () => (C.shoe?.cards?.length ? 1 - C.shoe.pos / C.shoe.cards.length : 1);
 
@@ -711,29 +706,30 @@ async function bcTableDeal() {
   if (!stake || !canStake(stake)) { bcControls(); return; }
   cdealing = true; C.busy = true; cAfter = false;
   cui.reset();
-  bcHide(stake); // the stake leaves the balance right away
+  const o = BC.deal(C.shoe);
+  C.shoe = o.shoe; saveBC(); // the cards are used up either way
+  const res = BC.settle(C.bets, o);
+  // The stake leaves the balance right away; the result shows once the cards are up.
+  const play = playStarted('baccaratRounds', stake, res.payout);
   bcControls();
   cui.setPhase('dealing');
   const arena = chost?.querySelector('.bac-arena');
   const box = arena?.getBoundingClientRect?.();
   if (box && (box.top < 60 || box.bottom > (window.innerHeight || 800) - 70)) arena.scrollIntoView?.({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
-  const o = BC.deal(C.shoe);
-  C.shoe = o.shoe; saveBC(); // the cards are used up either way
   cui.setShoeLevel(bcShoeLevel());
-  const res = BC.settle(C.bets, o);
   let saved = false;
   try {
     // Saved before the cards turn over, so closing the app mid-hand changes nothing.
     await db().casino('baccarat', { stake, payout: res.payout, round: true });
     saved = true;
-    bcHide(res.payout); // the balance holds the result now; it shows once the cards are up
-  } catch { bcHide(0); toast('That hand didn\'t go through. Check your connection.'); }
+    play.saved();
+  } catch { play.failed(); toast('That hand didn\'t go through. Check your connection.'); }
   C.busy = false;
   if (saved) {
     C.prev = { ...C.bets }; C.result = { ...res, o };
     C.last = [bcBead(o), ...C.last].slice(0, 30); saveBC();
     try { await bcReveal(o); } catch (e) { console.error(e); }
-    bcHide(0);
+    play.reveal();
     cui.setHistory([...C.last].reverse());
     bcShowResult(C.result);
     winMoment({ stake: res.staked, payout: res.payout, what: bcHeadline(o) });
@@ -904,7 +900,7 @@ function potWinText() {
   return `${who} last won ${T2(w.amount)}, ${new Date(w.ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.`;
 }
 // The cabinet on screen, and the spin it is playing back.
-let sui = null, shost = null, sbox = null, stabs = null, spotLine = null, snote = null, smachine = null, sspinning = false, sHid = 0;
+let sui = null, shost = null, sbox = null, stabs = null, spotLine = null, snote = null, smachine = null, sspinning = false;
 
 // Pay ticks in between redraws: each open table shows the header's number, not the last redraw's.
 showsBalance((b) => { for (const t of [ui, rui, cui, sui]) t?.setBalance(b); });
@@ -944,8 +940,6 @@ function plainSlots() {
         `Spins here: ${st[`${id}Rounds`] || 0}. ${id === 'coral' ? 'Line wins pay 3, 4 or 5 in a row from the left, times the line bet (your bet split over 20 lines). Free spins can start again.' : 'Wins are times your bet, on the middle line.'}`)));
 }
 
-/** Keeps a spin's result off the balance until its reels have stopped. */
-function slHide(v) { S.hidden = num2((S.hidden || 0) + v - sHid) || 0; sHid = v; changed('me'); } // cents, so no float dust is left
 
 /** Where the reels rest: this machine's last result, or a spot on each strip that shows no win. */
 function slRest(id) {
@@ -1025,18 +1019,19 @@ async function slTableSpin() {
   const id = smachine, stake = slStake(id);
   if (!canStake(stake)) { sui.showMessage('Not enough balance for that bet.', 'warn'); return; }
   sspinning = true; L.busy = true; L.result = null;
-  slHide(stake); // the stake leaves the balance right away
+  const r = SL.spin(id, stake);
+  // The stake leaves the balance right away; the result shows once the reels stop.
+  const play = playStarted(`${id}Rounds`, stake, r.payout);
   slControls();
   slSee('.slt-window-wrap');
-  const r = SL.spin(id, stake);
   let won = 0, saved = false;
   try {
     // Saved before the reels turn, so closing the app mid-spin changes nothing.
     if (id === 'vault') won = await db().vault({ stake, payout: r.payout, contribution: r.contribution, share: r.share, hit: r.jackpot });
     else await db().casino(id, { stake, payout: r.payout, round: true });
     saved = true;
-    slHide(num2(r.payout + won)); // the balance holds the result now; it shows once the reels stop
-  } catch { slHide(0); toast('That spin didn\'t go through. Check your connection.'); }
+    play.saved(won); // a Vault Rush jackpot is paid on top
+  } catch { play.failed(); toast('That spin didn\'t go through. Check your connection.'); }
   if (saved) {
     L.result = { ...r, won };
     try {
@@ -1047,7 +1042,7 @@ async function slTableSpin() {
       if (won > 0) jackpotMoment({ amount: won, stake, payout: r.payout });
       winMoment({ stake, payout: num2(r.payout + won), what: r.payout > stake ? slWhat(r) : '' });
     } catch (e) { console.error(e); }
-    slHide(0);
+    play.reveal();
   } else sui.showMessage('That spin didn\'t go through.', 'warn');
   sspinning = false; L.busy = false; saveSL();
   refreshPot(); slControls(); show();

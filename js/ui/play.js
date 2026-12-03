@@ -1,6 +1,6 @@
 // Play: Plinko and 1v1s with Ram.
 import { h, icon } from './dom.js';
-import { S, changed, db, liveWallet, toast, showsBalance } from './state.js';
+import { S, changed, db, liveWallet, toast, showsBalance, playStarted } from './state.js';
 import { ROWS, MULTS, MAX_BALLS, STAKES, drop } from '../core/plinko.js';
 import { maxStake } from '../core/wallet.js';
 import { T, signedT, hours } from './format.js';
@@ -15,8 +15,12 @@ import { growFrom } from './vfx.js';
 // ---------- Plinko ----------
 const P = { canvas: null, ctx: null, balls: [], flashes: new Map(), hits: [], stake: 10, raf: 0, w: 0, hgt: 0, slotEls: [] };
 
-/** How much of a ball's result the balance hides while it's still falling. */
-function hide(b, v) { S.hidden = (S.hidden || 0) + v - (b.h || 0); b.h = v; changed('me'); }
+/** A ball's stake leaves the balance when it drops; its result shows when it lands. */
+function track(b) {
+  b.play = playStarted('drops', b.stake, b.res.payout);
+  // Save the result now, so closing the app mid-drop changes nothing.
+  return db().plinko(b.stake, b.res.payout).then(() => { b.saved = true; b.play.saved(); });
+}
 
 function slotColor(m) {
   if (m >= 16) return '#ffc845';
@@ -108,7 +112,7 @@ function land(b) {
   const el = P.slotEls[b.res.slot];
   if (el) { el.classList.add('flash'); el.style.outline = '2px solid #f4f7fb'; setTimeout(() => { el.classList.remove('flash'); el.style.outline = 'none'; }, 380); }
   if (navigator.vibrate) navigator.vibrate(b.res.kind === 'big' ? [20, 40, 20] : 10);
-  hide(b, b.saved ? 0 : b.stake);
+  b.play.reveal();
   P.hits.unshift({ m: b.res.mult, kind: b.res.kind, near: b.res.nearMiss });
   P.hits = P.hits.slice(0, 12);
   landed(b, el);
@@ -121,13 +125,9 @@ function dropBall() {
   if (P.balls.filter((b) => !b.landed).length >= MAX_BALLS) return;
   if (!w || stake > maxStake(w)) { toast('Not enough balance for that drop.'); return; }
   const res = drop(stake);
-  const b = { path: res.path, res, stake, t0: performance.now(), step: 95, hit: {}, h: 0 };
+  const b = { path: res.path, res, stake, t0: performance.now(), step: 95, hit: {} };
   P.balls.push(b);
-  hide(b, stake); // the stake leaves right away
-  // Save the result now, so closing the app mid-drop changes nothing. The balance shows it on landing.
-  db().plinko(stake, res.payout)
-    .then(() => { b.saved = true; hide(b, b.landed ? 0 : res.payout); })
-    .catch(() => { b.failed = b.gone = true; hide(b, 0); toast('That drop did not go through. Check your connection.'); });
+  track(b).catch(() => { b.failed = b.gone = true; b.play.failed(); toast('That drop did not go through. Check your connection.'); });
   kick();
 }
 
@@ -197,7 +197,7 @@ function plkLand(b) {
   b.landed = true;
   P.balls = P.balls.filter((x) => x !== b);
   if (b.failed) { pui?.showMessage("That drop didn't go through.", 'warn'); plkControls(); return; }
-  hide(b, b.saved ? 0 : b.stake);
+  b.play.reveal();
   const { slot, kind, mult, payout, nearMiss } = b.res;
   if (pui) {
     pui.flashSlot(slot, kind);
@@ -221,13 +221,9 @@ function plkDrop() {
   if (inAir() >= MAX_BALLS) return;
   if (!w || stake > maxStake(w)) { pui.showMessage('Not enough balance for that drop.', 'warn'); return; }
   const res = drop(stake);
-  const b = { path: res.path, res, stake, h: 0 };
+  const b = { path: res.path, res, stake };
   P.balls.push(b);
-  hide(b, stake); // the stake leaves right away
-  // Save the result now, so closing the app mid-drop changes nothing. The balance shows it on landing.
-  db().plinko(stake, res.payout)
-    .then(() => { b.saved = true; hide(b, b.landed ? 0 : res.payout); })
-    .catch(() => { b.failed = true; hide(b, 0); toast('That drop did not go through. Check your connection.'); });
+  track(b).catch(() => { b.failed = true; b.play.failed(); toast('That drop did not go through. Check your connection.'); });
   plkControls();
   pui.dropBall(res.path).then(() => plkLand(b), () => plkLand(b));
 }

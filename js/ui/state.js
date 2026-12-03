@@ -46,9 +46,53 @@ export function liveWallet(me = S.me, now = Date.now()) {
   if (me !== S.me) return w;
   // A ball still falling or a hand still being dealt: its stake is gone but its result isn't shown yet.
   const h = S.held, landed = h && (h.change <= 0.05 || w.b >= h.from + h.change - 0.05);
-  const hide = (S.hidden || 0) + (h ? (landed ? h.amount : h.amount - h.change) : 0);
+  const hide = (S.hidden || 0) + playsHeld() + (h ? (landed ? h.amount : h.amount - h.change) : 0);
   return hide ? { ...w, b: w.b - hide } : w;
 }
+
+/** A spin, a hand or a Plinko ball: saved at once, shown when it lands. On the signed-in site the
+ *  save's answer and the wallet's new copy reach this phone in either order, so each play knows its
+ *  save has reached the wallet by a stat that the save counts up by one (`key`, like 'drops').
+ *  Until the play is revealed the balance shows only its stake gone; after, its result; whichever
+ *  of the two has arrived. Looks only: the wallet itself is never touched here. */
+const plays = new Set();
+const counted = (key) => Number(S.me?.stats?.[key]) || 0;
+const cents = (x) => Math.round(x * 100) / 100;
+
+export function playStarted(key, stake, payout) {
+  let target = counted(key) + 1;
+  for (const q of plays) if (q.key === key) target = Math.max(target, q.target + 1);
+  const p = { key, stake, payout, target, saved: false, shown: false };
+  plays.add(p);
+  // Once saved and shown, a save that never reaches this phone lets go after a while,
+  // so the balance falls back to the wallet as it stands.
+  const settle = () => { if (p.saved && p.shown) p.timer = setTimeout(() => { if (plays.delete(p)) changed('me'); }, 10e3); };
+  changed('me');
+  return {
+    /** The save went through. `extra` is any jackpot it paid on top. */
+    saved(extra = 0) { p.payout = cents(p.payout + extra); p.saved = true; settle(); changed('me'); },
+    /** The ball is down, the cards are up or the reels have stopped. */
+    reveal() { if (p.shown) return; p.shown = true; settle(); changed('me'); },
+    /** The save didn't go through: nothing moved, so nothing is held. */
+    failed() {
+      if (!plays.delete(p)) return;
+      for (const q of plays) if (q.key === key && q.target > p.target) q.target -= 1;
+      changed('me');
+    },
+  };
+}
+
+/** How much of the wallet the plays in progress keep off the balance right now. */
+export function playsHeld() {
+  let hide = 0;
+  for (const p of plays) {
+    const inWallet = counted(p.key) >= p.target, shown = p.shown && p.saved;
+    if (inWallet && shown) { plays.delete(p); clearTimeout(p.timer); continue; }
+    hide += inWallet ? p.payout : shown ? p.stake - p.payout : p.stake;
+  }
+  return cents(hide);
+}
+export const playsOpen = () => plays.size > 0;
 
 /** Holds a blackjack payout off the balance until the dealer's cards show it. `change` is what the
  *  hand's save moves the wallet by. Until that reaches the wallet only the rest is held, so the

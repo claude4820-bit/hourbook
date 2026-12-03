@@ -200,7 +200,7 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   assert.equal($('.plk-root'), board, 'the same board after the drop');
   assert.equal($$('.plk-hist-pill').length, 1, 'the drop is in the history');
   assert.match($('.plk-banner').textContent, /Won \+|Not this drop\./, 'the result shows');
-  assert.equal(S.hidden || 0, 0, 'nothing held back after landing');
+  assert.equal((S.hidden || 0) + (await import('../js/ui/state.js')).playsHeld(), 0, 'nothing held back after landing');
 
   // Blackjack on Gemini's table: add a chip, deal, stand until the hand ends.
   await click(byText('.lstrip button', 'Blackjack'));
@@ -259,7 +259,7 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   assert.equal(S.ledger.length, before + 1, 'one spin recorded');
   assert.ok(S.ledger.some((e) => e.kind === 'casino' && e.game === 'roulette' && e.rounds === 1), 'spin recorded');
   assert.equal(S.me.stats.rouletteRounds, 1);
-  assert.equal(S.hidden || 0, 0, 'the balance shows the result once the ball is down');
+  assert.equal((S.hidden || 0) + (await import('../js/ui/state.js')).playsHeld(), 0, 'the balance shows the result once the ball is down');
   assert.ok($('.hbr-history .hbr-pill'), 'the number shows in Recent');
   assert.match($('.hbr-banner').dataset.tone, /win|loss|info/, 'the result shows');
   if ($('.hbr-banner').dataset.tone === 'loss') assert.match($('.hbr-banner').textContent, /Not this spin\./);
@@ -289,7 +289,7 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   assert.equal(S.ledger.length, bcBefore + 1, 'one hand recorded');
   assert.ok(S.ledger.some((e) => e.kind === 'casino' && e.game === 'baccarat' && e.rounds === 1), 'baccarat hand recorded');
   assert.equal(S.me.stats.baccaratRounds, 1);
-  assert.equal(S.hidden || 0, 0, 'the balance shows the result once the cards are up');
+  assert.equal((S.hidden || 0) + (await import('../js/ui/state.js')).playsHeld(), 0, 'the balance shows the result once the cards are up');
   assert.ok($('.bac-road-wrap .bac-bead'), 'the hand shows on the road');
   assert.match($('.bac-score-pill[data-el="score-player"]').textContent, /^\d$/, 'the Player total shows');
   assert.match($('.bac-banner').dataset.tone, /win|loss|info/, 'the result shows');
@@ -321,7 +321,7 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   assert.equal($('.slt-spin-btn').disabled, true, 'Spin waits for the reels');
   assert.ok($$('.sltm .tabs button').every((b) => b.disabled), 'machines stay put mid-spin');
   await spinDone();
-  assert.equal(S.hidden || 0, 0, 'the balance shows the result once the reels stop');
+  assert.equal((S.hidden || 0) + (await import('../js/ui/state.js')).playsHeld(), 0, 'the balance shows the result once the reels stop');
   assert.match($('.slt-banner').dataset.tone, /win|loss|info/, 'the result shows');
   if ($('.slt-banner').dataset.tone === 'loss') assert.match($('.slt-banner').textContent, /Not this spin\./);
   const fruitRoot = $('.slt-root');
@@ -335,7 +335,7 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
     assert.equal($$('.slt-reel').length, reels, `${name} reels`);
     await click($('.slt-spin-btn'));
     await spinDone();
-    assert.equal(S.hidden || 0, 0, `${name}: the balance shows the result`);
+    assert.equal((S.hidden || 0) + (await import('../js/ui/state.js')).playsHeld(), 0, `${name}: the balance shows the result`);
   }
   delete w.matchMedia; delete globalThis.matchMedia;
   assert.ok($('.slt-jackpot-val'), 'jackpot shown');
