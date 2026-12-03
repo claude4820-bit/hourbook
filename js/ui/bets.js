@@ -43,7 +43,8 @@ function weekSeries(bets) {
   const now = Date.now();
   const ws = startOfLocalWeek(now, z);
   const wk = bets.filter((b) => b.status !== 'open' && (b.settledAt || b.placedAt) >= ws);
-  if (!wk.length) return null;
+  // No race to call when Dart hasn't had a settled pick this week.
+  if (!wk.some((b) => b.dart && b.dart.status !== 'open')) return null;
   const r = records(wk);
   const gap = Math.round(r.youNet - r.dartNet);
   const left = Math.max(1, Math.ceil((ws + 7 * DAY - now) / DAY));
