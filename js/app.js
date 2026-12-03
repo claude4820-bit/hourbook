@@ -13,6 +13,7 @@ import { orbs, confetti, flash } from './ui/fx.js';
 import { peerPayload } from './ui/days.js';
 import { syncNav, sheetDrag } from './ui/motion.js';
 import { startUpdates } from './ui/update.js';
+import { signInPlace, signInError } from './ui/signin.js';
 import { payRate, steady } from './core/wallet.js';
 import { startOfLocalDay, nextLocalMidnight, localDateKey, HOUR } from './core/time.js';
 import { T, T1, hours } from './ui/format.js';
@@ -267,16 +268,25 @@ function gate() {
       S.error ? h('p.dim', { style: { fontSize: '13px' } }, S.error) : null,
       h('button.btn', { onclick: () => location.reload() }, 'Try again'));
   }
+  const place = signInPlace(navigator.userAgent, navigator.standalone === true);
+  const link = location.origin + location.pathname;
   return h('div.gate', brand,
     h('p', 'Bet the clock. Your pay comes in T, earned by the hour, and every game on today\'s board is fair game.'),
+    place ? h('p.dim', { style: { fontSize: '14px' } },
+      place === 'home'
+        ? 'Google sign-in can\'t open from a home-screen icon. Open this link in Safari and sign in there:'
+        : 'Google sign-in can\'t open inside another app. Open this link in Safari or Chrome and sign in there:',
+      h('br'), h('b', link)) : null,
+    place ? h('button.btn.ghost', {
+      onclick: () => navigator.clipboard?.writeText(link).then(() => toast('Link copied. Paste it into Safari or Chrome.'), () => toast(link)),
+    }, 'Copy link') : null,
     h('button.btn', {
       onclick: (e) => {
         e.currentTarget.disabled = true;
         db().signIn().catch((err) => {
           console.warn(err);
-          toast(err?.code === 'auth/unauthorized-domain' ? 'Sign-in isn\'t allowed on this web address yet.' : 'Sign-in didn\'t finish. Try again.');
-          changed('auth');
-        });
+          toast(signInError(err?.code));
+        }).finally(() => changed('auth'));
       },
     }, 'Sign in with Google'));
 }

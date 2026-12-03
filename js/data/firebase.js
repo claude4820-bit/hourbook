@@ -1,7 +1,7 @@
 // Firebase-backed store: Google sign-in + Firestore. Same interface as demo.js.
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {
-  getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut as fbSignOut,
+  getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut as fbSignOut,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {
   initializeFirestore, persistentLocalCache, doc, collection, getDoc, setDoc, updateDoc, onSnapshot,
@@ -119,11 +119,12 @@ export function createFirebaseStore(config) {
     },
     async signIn() {
       const p = new GoogleAuthProvider();
+      // Popup only: the redirect way breaks on iPhones, because Safari keeps the sign-in page's
+      // storage apart from this site's and shows "missing initial state".
       try { await signInWithPopup(auth, p); } catch (e) {
         const code = e.code || '';
         if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return;
-        if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') await signInWithRedirect(auth, p);
-        else throw e;
+        throw e;
       }
     },
     signOut: () => fbSignOut(auth),
