@@ -8,6 +8,7 @@ import { T, signedT, hours } from './format.js';
 import { label, red } from '../core/cards.js';
 import * as BJ from '../core/blackjack.js';
 import * as RL from '../core/roulette.js';
+import * as BC from '../core/baccarat.js';
 
 const show = () => changed('casino');
 
@@ -214,8 +215,89 @@ function rouletteCard() {
       `Spins: ${st.rouletteRounds || 0}. Pays: single number 35:1, split 17:1, street 11:1, corner 8:1, six-line 5:1, dozens and columns 2:1, red, black, odd, even, 1–18 and 19–36 1:1. Bets stay on the table between spins.`));
 }
 
+// ---------- EZ Baccarat ----------
+const BC_KEY = 'hourbook-baccarat';
+const C = { chip: 5, bets: {}, hist: [], shoe: null, last: [], result: null, busy: false };
+try { Object.assign(C, JSON.parse(localStorage.getItem(BC_KEY) || '{}'), { busy: false, result: null, hist: [] }); } catch { /* fresh */ }
+function saveBC() { try { localStorage.setItem(BC_KEY, JSON.stringify({ chip: C.chip, bets: C.bets, shoe: C.shoe, last: C.last })); } catch { /* private mode */ } }
+const bcStaked = () => Object.values(C.bets).reduce((s, v) => s + v, 0);
+
+function bcAdd(spot) {
+  if (C.busy || !canStake(bcStaked() + C.chip)) return;
+  C.bets = { ...C.bets, [spot]: (C.bets[spot] || 0) + C.chip };
+  C.hist.push([spot, C.chip]);
+  C.result = null; saveBC(); show();
+}
+
+/** Takes back the last chip placed (or the last bet, for bets left from an earlier visit). */
+function bcUndo() {
+  const [spot, amt] = C.hist.pop() || [Object.keys(C.bets).at(-1), Infinity];
+  if (spot && C.bets[spot]) {
+    const left = C.bets[spot] - Math.min(amt, C.bets[spot]);
+    C.bets = Object.fromEntries(Object.entries({ ...C.bets, [spot]: left }).filter(([, v]) => v > 0));
+  }
+  C.result = null; saveBC(); show();
+}
+
+async function bcDeal() {
+  const stake = bcStaked();
+  if (C.busy || !stake || !canStake(stake)) return;
+  C.busy = true; show();
+  const o = BC.deal(C.shoe);
+  C.shoe = o.shoe; saveBC(); // the cards are used up either way
+  const res = BC.settle(C.bets, o);
+  try {
+    await db().casino('baccarat', { stake, payout: res.payout, round: true });
+    C.result = { ...res, o };
+    C.last = [o.winner[0].toUpperCase(), ...C.last].slice(0, 30);
+  } catch { toast('That hand didn\'t go through. Check your connection.'); }
+  C.busy = false; saveBC(); show();
+}
+
+function bcHeadline(o) {
+  if (o.dragon) return `Dragon 7! Banker wins ${o.b} to ${o.p} on three cards.`;
+  if (o.panda) return `Panda 8! Player wins ${o.p} to ${o.b} on three cards.`;
+  if (o.winner === 'tie') return `Tie at ${o.p}.`;
+  return o.winner === 'player' ? `Player wins ${o.p} to ${o.b}.` : `Banker wins ${o.b} to ${o.p}.`;
+}
+
+function bcResultLine(r) {
+  const net = r.payout - r.staked;
+  const tail = net > 0 ? ` You won ${T(net)}.` : net === 0 ? ' Even this hand.' : r.payout > 0 ? ` ${T(r.payout)} came back.` : ' Not this hand.';
+  const extra = r.o.dragon && r.lines.some((l) => l.spot === 'banker') ? ' Banker bets push on a three-card 7.' : '';
+  return h('div', { class: net > 0 ? 'pos' : 'muted' }, h('b', bcHeadline(r.o)), tail, extra);
+}
+
+function bcSpot(spot, big) {
+  const hit = C.result && C.result.lines.some((l) => l.spot === spot && l.back > l.stake);
+  const sp = BC.SPOTS[spot];
+  return h(`button.bspot${big ? '.big' : ''}`, { class: [hit ? 'hit' : '', spot].join(' ').trim(), 'data-spot': spot, disabled: C.busy, onclick: () => bcAdd(spot) },
+    h('span.n', sp.name), h('span.p', sp.pays), C.bets[spot] ? h('span.rchip', C.bets[spot]) : null);
+}
+
+function baccaratCard() {
+  const st = S.me?.stats || {};
+  const r = C.result, staked = bcStaked();
+  return h('div.card.table',
+    h('div.row', h('b', 'EZ Baccarat'), h('div.sp'), h('span.dim', { style: { fontSize: '12px' } }, '8 decks · no commission')),
+    C.last.length ? h('div.rlast', C.last.map((x, i) => h(`span.bead.${x}`, { class: i === 0 ? 'now' : null }, x))) : null,
+    r ? h('div.tbl',
+      h('div.hand', { class: r.o.winner === 'player' ? 'on' : null }, h('div.k', `Player · ${r.o.p}`), h('div.cards', r.o.player.map((c) => cardEl(c)))),
+      h('div.hand', { class: r.o.winner === 'banker' ? 'on' : null }, h('div.k', `Banker · ${r.o.b}`), h('div.cards', r.o.banker.map((c) => cardEl(c))))) : null,
+    r ? bcResultLine(r) : h('div.muted', { style: { margin: '8px 0' } }, staked ? 'Bets are down. Deal when ready.' : 'Pick a chip, tap where to bet, then deal.'),
+    stakeChips(BC.STAKES, C.chip, (s) => { C.chip = s; saveBC(); }),
+    h('div.bmain', bcSpot('player', true), bcSpot('tie', true), bcSpot('banker', true)),
+    h('div.bside', bcSpot('ppair'), bcSpot('panda'), bcSpot('dragon'), bcSpot('bpair')),
+    h('div.acts',
+      h('button.btn', { disabled: C.busy || !staked, onclick: bcDeal }, C.busy ? 'Dealing…' : `Deal · ${T(staked)}`),
+      h('button.btn.sm.ghost', { disabled: C.busy || !staked, onclick: bcUndo }, 'Undo'),
+      h('button.btn.sm.ghost', { disabled: C.busy || !staked, onclick: () => { C.bets = {}; C.hist = []; C.result = null; saveBC(); show(); } }, 'Clear')),
+    h('div.dim', { style: { fontSize: '12px', marginTop: '8px' } },
+      `Hands: ${st.baccaratRounds || 0}. Player 1:1. Banker 1:1, but a Banker win with a three-card 7 is a push. Tie 8:1, and Player and Banker bets push on a tie. Panda 8: Player wins with a three-card 8, 25:1. Dragon 7: Banker wins with a three-card 7, 40:1. Pairs: the first two cards match, 11:1. Bets stay on the table between hands.`));
+}
+
 // ---------- Play tabs ----------
-export const GAMES = [['plinko', 'Plinko'], ['bj', 'Blackjack'], ['roulette', 'Roulette']];
+export const GAMES = [['plinko', 'Plinko'], ['bj', 'Blackjack'], ['roulette', 'Roulette'], ['baccarat', 'Baccarat']];
 
 export function gameTabs() {
   const cur = S.ui.game || 'plinko';
@@ -226,8 +308,9 @@ export function gameTabs() {
 export function casinoView(game) {
   if (game === 'bj') return blackjackCard();
   if (game === 'roulette') return rouletteCard();
+  if (game === 'baccarat') return baccaratCard();
   return null;
 }
 
 /** True while a hand is in play, so the app doesn't reload itself mid-hand. */
-export function casinoBusy() { return B.busy || B.round?.phase === 'player' || R.busy; }
+export function casinoBusy() { return B.busy || B.round?.phase === 'player' || R.busy || C.busy; }

@@ -3,7 +3,7 @@
 A private sportsbook for two friends where the money is time. Your pay comes in **T**: 8 T an hour on weekdays and 16 T an hour on weekends, earned even while the app is closed. One T is seven and a half minutes of work. (Until December 2, 2026 it was 15 and 30; pay from before then stays as it was.)
 
 - **Today:** NFL and NBA (spread, total, moneyline, parlays), UFC (winner, method, round) and boxing (winner, goes the distance). Only the phone's local day is shown (from midnight the new day's games are up, and last night's late ones stay until 4 AM), and every game closes at its start.
-- **Play:** Plinko, six-deck blackjack (pays 3:2, dealer stands on soft 17) and American roulette (0 and 00), plus Clash Royale 1v1s and real-life props against each other with no house cut. Casino results come from the browser's secure random source and are saved in one wallet transaction, the same way as Plinko.
+- **Play:** Plinko, six-deck blackjack (pays 3:2, dealer stands on soft 17), American roulette (0 and 00) and EZ Baccarat with Panda 8 and Dragon 7, plus Clash Royale 1v1s and real-life props against each other with no house cut. Casino results come from the browser's secure random source and are saved in one wallet transaction, the same way as Plinko.
 - **My Bets:** your record next to Dart, a rival who bets the same stakes on random picks.
 - **Wallet:** your balance racing Steady You (the same start with no bets), the house take, a Monday box score and Pocket.
 
