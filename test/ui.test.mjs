@@ -196,15 +196,37 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   assert.match($('.hbr-root [data-el="bet"]').textContent, /^15 T$/, 'Rebet puts the same bets back');
   assert.equal($$('.hbr-root .hbr-chip-badge').length, 3);
 
-  // Baccarat: bet Banker and Dragon 7, then deal.
+  // Baccarat on Gemini's table: a 5 chip on Banker and one on Dragon 7, then deal.
   await click(byText('.tabs button', 'Baccarat'));
-  await click($('button.bspot[data-spot="banker"]'));
-  await click($('button.bspot[data-spot="dragon"]'));
-  await click(byText('button.btn', 'Deal'));
-  await sleep(200);
-  assert.ok($$('.pcard').length >= 4, 'baccarat cards shown');
+  const bac = $('.bac-root');
+  assert.ok(bac, 'the baccarat table is up');
+  assert.equal($$('main').length, 1, 'the table brings no second <main>');
+  await click($('.bac-spot[data-spot="banker"]'));
+  await click($('.bac-spot[data-spot="dragon7"]'));
+  assert.match($('.bac-root [data-el="bet"]').textContent, /^10 T$/, 'two 5 T chips on the table');
+  assert.equal($$('.bac-root .bac-chip-badge').length, 2, 'each bet shows its chip');
+  const bcBefore = S.ledger.length;
+  await click($('.bac-root [data-el="btn-deal"]'));
+  assert.ok($('.bac-root[data-phase="dealing"]'), 'the cards come out');
+  for (let i = 0; i < 80 && !$('.bac-root[data-phase="result"]'); i++) await sleep(100);
+  assert.ok($('.bac-root[data-phase="result"]'), 'the hand finishes');
+  assert.ok($$('.bac-card').length >= 4, 'baccarat cards shown');
+  assert.equal(S.ledger.length, bcBefore + 1, 'one hand recorded');
   assert.ok(S.ledger.some((e) => e.kind === 'casino' && e.game === 'baccarat' && e.rounds === 1), 'baccarat hand recorded');
   assert.equal(S.me.stats.baccaratRounds, 1);
+  assert.equal(S.hidden || 0, 0, 'the balance shows the result once the cards are up');
+  assert.ok($('.bac-road-wrap .bac-bead'), 'the hand shows on the road');
+  assert.match($('.bac-score-pill[data-el="score-player"]').textContent, /^\d$/, 'the Player total shows');
+  assert.match($('.bac-banner').dataset.tone, /win|loss|info/, 'the result shows');
+  if ($('.bac-banner').dataset.tone === 'loss') assert.match($('.bac-banner').textContent, /Not this hand\./);
+  (await import('../js/ui/state.js')).changed('me'); await sleep(80);
+  assert.equal($('.bac-root'), bac, 'a redraw keeps the same table');
+  await click($('.bac-root [data-el="btn-clear"]'));
+  assert.match($('.bac-root [data-el="bet"]').textContent, /^0 T$/, 'Clear takes the chips off');
+  assert.equal($$('.bac-card').length, 0, 'and clears the cards for the next hand');
+  await click($('.bac-root [data-el="btn-rebet"]'));
+  assert.match($('.bac-root [data-el="bet"]').textContent, /^10 T$/, 'Same Bet puts the same bets back');
+  assert.equal($$('.bac-root .bac-chip-badge').length, 2);
 
   // Slots: one spin on each machine, and Vault Rush adds to the shared jackpot.
   await click(byText('.tabs button', 'Slots'));
