@@ -107,7 +107,7 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   // A score update while a finger is on a price waits, so the tap still lands on that price.
   const pressed = $$('button.odd').find((b) => !b.disabled);
   pressed.dispatchEvent(new w.MouseEvent('pointerdown', { bubbles: true }));
-  rerender('games');
+  rerender('games'); rerender('friend'); // a score and the other player's move, mid-press
   await sleep(80);
   assert.ok(pressed.isConnected, 'the pressed price is still on the page');
   pressed.dispatchEvent(new w.MouseEvent('pointerup', { bubbles: true }));
