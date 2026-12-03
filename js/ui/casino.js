@@ -346,7 +346,8 @@ function hitCells(r) {
 
 function slotReels(id, r) {
   const m = SL.MACHINES[id];
-  const grid = r?.grid || m.reels.map((strip) => [0, 1, 2].map((k) => strip[k % strip.length]));
+  // Before the first spin, each reel rests at a different spot so the window doesn't look like a win.
+  const grid = r?.grid || m.reels.map((strip, reel) => [0, 1, 2].map((k) => strip[(k + [2, 9, 15, 5, 12][reel]) % strip.length]));
   const hits = hitCells(r);
   return h(`div.reels.r${grid.length}`, { 'data-machine': id },
     grid.map((col, reel) => h('div.reel', col.map((s, row) => h('span.sym', {
@@ -407,7 +408,7 @@ function slotCard() {
   const stake = slStake(), st = S.me?.stats || {};
   if (id === 'vault') db().watchJackpot?.();
   const share = Math.min(1, stake / SL.JACKPOT.fullStake);
-  return h('div.card.table.slots',
+  return h('div.card.table.slotm',
     h('div.tabs.sm', { style: { margin: '0 0 8px' } }, Object.entries(SL.MACHINES).map(([k, mm]) =>
       h(`button${k === id ? '.on' : ''}`, { disabled: L.busy, onclick: () => { L.machine = k; saveSL(); show(); } }, mm.name))),
     h('div.row', h('b', m.name), h('div.sp'), h('span.dim', { style: { fontSize: '12px' } },

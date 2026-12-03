@@ -552,7 +552,7 @@ main.from-l { animation: from-l .22s cubic-bezier(.2, .9, .25, 1); }
 .bead.now { opacity: 1; box-shadow: 0 0 0 1.5px var(--volt); }
 
 /* Slots: plain reels, ready for a visual module to replace. */
-.slots .tabs.sm button { font-size: 12px; padding: 6px 10px; }
+.slotm .tabs.sm button { font-size: 12px; padding: 6px 10px; }
 .reels { display: grid; gap: 6px; margin: 10px 0 4px; padding: 8px; border-radius: 14px; background: rgba(0, 0, 0, .28); border: 1px solid var(--line); }
 .reels.r3 { grid-template-columns: repeat(3, 1fr); }
 .reels.r5 { grid-template-columns: repeat(5, 1fr); gap: 4px; }

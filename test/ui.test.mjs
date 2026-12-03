@@ -152,7 +152,7 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   assert.ok($('.reels.r3'), 'Fruit Stand reels');
   assert.ok($('.paytable table'), 'paytable shown');
   for (const name of ['Fruit Stand', 'Coral Coast', 'Comet Dial', 'Vault Rush']) {
-    await click(byText('.slots .tabs button', name));
+    await click(byText('.slotm .tabs button', name));
     await click(byText('button.btn', 'Spin'));
     await sleep(200);
   }
