@@ -2,7 +2,7 @@
 // this file only shows them and moves T in and out of the wallet.
 // Visual modules (for example from a designer) can drop in later: every update goes through show().
 import { h } from './dom.js';
-import { S, changed, db, liveWallet, toast, saveKey } from './state.js';
+import { S, changed, db, liveWallet, toast, saveKey, showsBalance } from './state.js';
 import { maxStake } from '../core/wallet.js';
 import { T, signedT, hours } from './format.js';
 import { label, red, rank, suit } from '../core/cards.js';
@@ -904,6 +904,9 @@ function potWinText() {
 }
 // The cabinet on screen, and the spin it is playing back.
 let sui = null, shost = null, sbox = null, stabs = null, spotLine = null, snote = null, smachine = null, sspinning = false, sHid = 0;
+
+// Pay ticks in between redraws: each open table shows the header's number, not the last redraw's.
+showsBalance((b) => { for (const t of [ui, rui, cui, sui]) t?.setBalance(b); });
 
 /** Update the pot in place, so the other player's spins don't redraw the table under your finger.
  *  Held while reels turn, so a jackpot isn't given away before the Vaults land. */

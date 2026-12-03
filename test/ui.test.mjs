@@ -209,6 +209,12 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   const { liveWallet } = await import('../js/ui/state.js');
   assert.equal(Number($('.hb-bj-root [data-el="balance"]').textContent.replace(/,/g, '')), Math.round(liveWallet().b * 10) / 10,
     'the table shows the balance at once, not counting up from zero');
+  const { balanceTick } = await import('../js/ui/state.js');
+  const bjBal = () => Number($('.hb-bj-root [data-el="balance"]').textContent.replace(/,/g, '').replace(/T$/, ''));
+  const nowB = Math.round(liveWallet().b * 10) / 10;
+  balanceTick(nowB + 0.1);
+  assert.equal(bjBal(), Math.round((nowB + 0.1) * 10) / 10, 'pay ticking in reaches the open table at once, the same number as the header');
+  balanceTick(nowB);
   assert.equal($$('main').length, 1, 'the table brings no second <main>');
   await click($('[data-chip="5"]'));
   assert.match($('[data-el="bet"]').textContent, /^15$/, 'a 5 chip adds to the 10 T bet');

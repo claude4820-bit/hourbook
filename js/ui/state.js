@@ -47,6 +47,14 @@ export function liveWallet(me = S.me, now = Date.now()) {
   return me === S.me && S.hidden ? { ...w, b: w.b - S.hidden } : w;
 }
 
+/** Game tables that show the balance. Pay comes in every second but the page only redraws every
+ *  half minute, so the header's tick hands each table the same number it shows. */
+const balanceViews = new Set();
+export function showsBalance(fn) { balanceViews.add(fn); }
+export function balanceTick(b) {
+  for (const fn of balanceViews) { try { fn(b); } catch { /* a table that has gone keeps the rest going */ } }
+}
+
 /** Toasts. */
 const toasts = [];
 export function toast(text, action, ms = 3200, kind = '') {

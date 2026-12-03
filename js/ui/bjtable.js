@@ -1646,7 +1646,8 @@ export function mount(container, handlers = {}) {
     state.balance = target;
 
     if (state.rafBalance) cancelAnimationFrame(state.rafBalance);
-    if (isReducedMotion() || startVal === null || startVal === target) {
+    // A tenth of pay ticking in needs no count-up; a bet or a win still gets one.
+    if (isReducedMotion() || startVal === null || Math.abs(target - startVal) < 1) {
       state.displayedBalance = target;
       el.balance.textContent = formatT(target);
       return;
