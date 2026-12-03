@@ -11,6 +11,7 @@
 // - The streak counts wins above the stake in a row, across games, and shows on Play only.
 import { mount } from './winfx.js';
 import { reduced } from './fx.js';
+import { markWin } from './vfx.js';
 
 export const BIG = 3;
 
@@ -54,6 +55,7 @@ export function settle({ stake, payout, what = '' }) {
   run = payout > stake ? run + 1 : 0;
   paintStreak();
   if (payout <= stake) return null;
+  markWin(); // money above the stake came in: it may fly into the balance
   const mult = payout / stake;
   if (mult < BIG || !take(mult, LENGTH(mult))) return null;
   const f = layer();
@@ -67,6 +69,7 @@ export function settle({ stake, payout, what = '' }) {
 export function jackpot({ amount, stake, payout = 0, what = 'Vault Rush' }) {
   amount = r2(Number(amount) || 0);
   if (!(amount > 0)) return null;
+  markWin();
   take(Infinity, 3500);
   const f = layer();
   if (!f) return null;
