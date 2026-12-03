@@ -11,6 +11,7 @@ import { mount as mountWheel } from './rltable.js';
 import { fromFelt, toFelt, onFelt } from './rlfelt.js';
 import { mount as mountBaccarat } from './bctable.js';
 import { fromTable, tableBets, face } from './bcspots.js';
+import { mount as mountSlots } from './sltable.js';
 import * as BJ from '../core/blackjack.js';
 import * as RL from '../core/roulette.js';
 import * as BC from '../core/baccarat.js';
@@ -788,8 +789,9 @@ function baccaratCard() {
 }
 
 // ---------- Slots ----------
-// Four machines. The engine picks every stop; this only draws the reels and moves T.
-// A visual module can replace slotReels() later: it gets the machine, the grid and the winning cells.
+// Four machines on Gemini's cabinets (sltable.js). The engine picks every stop, line win, dial
+// segment, free spin and payout; this only plays them back and moves T. plainSlots() is the
+// simple view, kept for when the cabinets can't load.
 const SL_KEY = 'hourbook-slots';
 const L = { machine: 'fruit', stakes: {}, result: null, busy: false };
 try { Object.assign(L, JSON.parse(localStorage.getItem(SL_KEY) || '{}'), { busy: false, result: null }); } catch { /* fresh */ }
@@ -886,13 +888,19 @@ function potWinText() {
   const who = w.uid === S.uid ? 'You' : w.name;
   return `${who} last won ${T2(w.amount)}, ${new Date(w.ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.`;
 }
-/** Update the pot in place, so the other player's spins don't redraw the table under your finger. */
+// The cabinet on screen, and the spin it is playing back.
+let sui = null, shost = null, sbox = null, stabs = null, spotLine = null, snote = null, smachine = null, sspinning = false, sHid = 0;
+
+/** Update the pot in place, so the other player's spins don't redraw the table under your finger.
+ *  Held while reels turn, so a jackpot isn't given away before the Vaults land. */
 export function refreshPot() {
+  if (sspinning) return;
   for (const el of document.querySelectorAll('[data-pot]')) el.textContent = potText();
   for (const el of document.querySelectorAll('[data-potwin]')) el.textContent = potWinText();
+  if (sui && smachine === 'vault') sui.setJackpot(S.jackpot?.pot ?? SL.JACKPOT.seed);
 }
 
-function slotCard() {
+function plainSlots() {
   const id = L.machine, m = SL.MACHINES[id], r = L.result?.id === id ? L.result : null;
   const stake = slStake(), st = S.me?.stats || {};
   if (id === 'vault') db().watchJackpot?.();
@@ -916,6 +924,172 @@ function slotCard() {
       h('table', m.table.map(([what, pays]) => h('tr', h('td', what), h('td.num', pays)))),
       h('div.dim', { style: { fontSize: '12px', marginTop: '6px' } },
         `Spins here: ${st[`${id}Rounds`] || 0}. ${id === 'coral' ? 'Line wins pay 3, 4 or 5 in a row from the left, times the line bet (your bet split over 20 lines). Free spins can start again.' : 'Wins are times your bet, on the middle line.'}`)));
+}
+
+/** Keeps a spin's result off the balance until its reels have stopped. */
+function slHide(v) { S.hidden = num2((S.hidden || 0) + v - sHid) || 0; sHid = v; changed('me'); } // cents, so no float dust is left
+
+/** Where the reels rest: this machine's last result, or a spot on each strip that shows no win. */
+function slRest(id) {
+  const r = L.result?.id === id ? L.result : null;
+  if (r) return r.free?.length ? r.free[r.free.length - 1].grid : r.grid;
+  return SL.MACHINES[id].reels.map((strip, reel) => [0, 1, 2].map((k) => strip[(k + [2, 9, 15, 5, 12][reel]) % strip.length]));
+}
+
+/** Coral Coast lines as the cabinet draws them: numbered from 1, with the symbol's name. */
+const slLines = (ls) => ls.map((l) => ({ line: l.line + 1, rows: l.rows, sym: SL.MACHINES.coral.syms[l.sym] || l.sym, n: l.n }));
+
+/** The middle-row cells that paid on a three-reel machine, so a lone cherry lights alone. */
+function slLit(r) {
+  const [a, b, c] = r.line;
+  if (r.dial) return [2];
+  const three = a === b && b === c;
+  if (r.id === 'vault' && !three) return r.line.flatMap((s, i) => (s === 'VA' ? [i] : []));
+  if (r.id === 'fruit' && !three && !r.line.every((s) => s === 'B' || s === 'BB')) return a === 'CH' && b === 'CH' ? [0, 1] : [0];
+  return [0, 1, 2];
+}
+
+function slWhat(r) {
+  if (r.id === 'coral') {
+    const parts = [];
+    if (r.lines.length) parts.push(`${r.lines.length} line${r.lines.length > 1 ? 's' : ''} paid`);
+    if (r.scatters >= 3) parts.push(`${r.scatters} Pearl Chests`);
+    if (r.free.length) parts.push(`${r.free.length} free spins won ${T2(r.free.reduce((s, f) => s + f.win, 0))}`);
+    return parts.join(', ');
+  }
+  return r.dial ? `Prize Dial ${r.dial.mult}x` : `${winName(r.id, r.line)} · ${r.mult}x`;
+}
+
+function slShowResult(r) {
+  const back = num2(r.payout + (r.won || 0)), net = num2(back - r.stake);
+  if (r.won) sui.showJackpotWin(r.won);
+  else if (r.jackpot) sui.showMessage('Three Vaults!', 'win');
+  else if (net > 0) sui.showWin(net, slWhat(r), r.id === 'coral' ? undefined : slLit(r));
+  else if (net === 0 && back > 0) sui.showMessage(r.id === 'coral' ? 'Your bet came back.' : `${winName(r.id, r.line)}. Your bet came back.`, 'info');
+  else sui.showLoss(back > 0 ? `${slWhat(r)} · ${T2(back)} back` : '');
+  const lines = r.id === 'coral' ? (r.free.length ? r.free[r.free.length - 1].lines : r.lines) : [];
+  if (lines.length) sui.showLines(slLines(lines));
+}
+
+/** Brings part of the cabinet into view if a spin starts with it off screen. */
+function slSee(sel) {
+  const el = shost?.querySelector(sel), box = el?.getBoundingClientRect?.();
+  if (box && (box.top < 60 || box.bottom > (window.innerHeight || 800) - 70)) el.scrollIntoView?.({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
+}
+
+/** Coral Coast free spins, played back one by one from the engine's list. */
+async function slFree(r) {
+  const { spins, mult } = SL.FREE;
+  sui.showMessage(`${r.scatters} Pearl Chests! ${spins} free spins at ${mult}x.`, 'win');
+  if (r.lines.length) sui.showLines(slLines(r.lines));
+  await wait(1600);
+  // A long run of retriggers plays faster, so it never takes minutes.
+  const quick = r.free.length > 20;
+  const pace = quick ? { duration: 260, stagger: 60 } : { duration: 520, stagger: 140 };
+  let total = Math.min(spins, r.free.length);
+  for (let i = 0; i < r.free.length; i++) {
+    const f = r.free[i];
+    sui.setFreeSpins({ left: total - i, total, mult });
+    await sui.spinTo(f.grid, pace);
+    const more = f.scatters >= 3;
+    if (more) total = Math.min(total + spins, r.free.length);
+    sui.setFreeSpins({ left: total - i - 1, total, mult });
+    const tag = `Free spin ${i + 1} of ${total}${more ? ` · ${spins} more free spins` : ''}`;
+    if (f.win > 0) sui.showWin(f.win, tag); else sui.showMessage(tag, 'info');
+    if (f.lines.length) sui.showLines(slLines(f.lines));
+    await wait(f.win > 0 || more ? (quick ? 450 : 1000) : (quick ? 120 : 320));
+  }
+  sui.setFreeSpins(null);
+}
+
+async function slTableSpin() {
+  if (sspinning || L.busy || !sui) return;
+  const id = smachine, stake = slStake(id);
+  if (!canStake(stake)) { sui.showMessage('Not enough balance for that bet.', 'warn'); return; }
+  sspinning = true; L.busy = true; L.result = null;
+  slHide(stake); // the stake leaves the balance right away
+  slControls();
+  slSee('.slt-window-wrap');
+  const r = SL.spin(id, stake);
+  let won = 0, saved = false;
+  try {
+    // Saved before the reels turn, so closing the app mid-spin changes nothing.
+    if (id === 'vault') won = await db().vault({ stake, payout: r.payout, contribution: r.contribution, share: r.share, hit: r.jackpot });
+    else await db().casino(id, { stake, payout: r.payout, round: true });
+    saved = true;
+    slHide(num2(r.payout + won)); // the balance holds the result now; it shows once the reels stop
+  } catch { slHide(0); toast('That spin didn\'t go through. Check your connection.'); }
+  if (saved) {
+    L.result = { ...r, won };
+    try {
+      await sui.spinTo(r.grid);
+      if (r.dial) { slSee('.slt-dial-panel'); await sui.spinDial(r.dial.seg); }
+      if (r.free?.length) await slFree(r);
+      slShowResult(L.result);
+    } catch (e) { console.error(e); }
+    slHide(0);
+  } else sui.showMessage('That spin didn\'t go through.', 'warn');
+  sspinning = false; L.busy = false; saveSL();
+  refreshPot(); slControls(); show();
+}
+
+function slControls() {
+  if (!sui) return;
+  const id = smachine, m = SL.MACHINES[id], w = liveWallet(), st = S.me?.stats || {};
+  if (w) sui.setBalance(Math.round(w.b * 10) / 10);
+  sui.setStakeMax(w ? maxStake(w) : 0);
+  sui.setActions({ spin: !sspinning, stake: !sspinning });
+  for (const b of stabs.children) { b.classList.toggle('on', b.dataset.machine === id); b.disabled = sspinning; }
+  spotLine.hidden = id !== 'vault';
+  if (id === 'vault') {
+    const share = Math.min(1, slStake(id) / SL.JACKPOT.fullStake);
+    spotLine.firstChild.textContent = share >= 1 ? 'This bet wins all of the jackpot. '
+      : `This bet wins ${share === 0.2 ? 'a fifth' : `${Math.round(share * 100)}%`} of the jackpot. 25 T wins all of it. `;
+  }
+  snote.textContent = `Spins here: ${st[`${id}Rounds`] || 0}. Returns about ${(m.rtp * 100).toFixed(1)}% over time${id === 'vault' ? ', plus 3% of each bet into the jackpot' : ''}. `
+    + (id === 'coral' ? 'Line wins pay 3, 4 or 5 in a row from the left, times the line bet (your bet split over 20 lines). Free spins can start again.'
+      : 'Wins are times your bet, on the middle line.');
+}
+
+/** One cabinet at a time: switching machines takes the old one down and puts the new one up. */
+function slMount(id) {
+  const m = SL.MACHINES[id];
+  if (sui) { sui.destroy(); sui = null; }
+  smachine = id;
+  sui = mountSlots(sbox, {
+    onSpin: slTableSpin,
+    onStake: (v) => {
+      if (sspinning || L.busy || !m.stakes.includes(v)) return;
+      L.stakes = { ...L.stakes, [id]: v }; saveSL();
+      sui.setStake(v); slControls();
+    },
+  }, { machine: id, currency: 'T', stakes: m.stakes, initialStake: slStake(id), initialGrid: slRest(id) });
+  sui.setPaytable(m.table);
+  if (id === 'vault') { db().watchJackpot?.(); sui.setJackpot(S.jackpot?.pot ?? SL.JACKPOT.seed); }
+}
+
+function slotTable() {
+  if (!shost) {
+    stabs = h('div.tabs.sm', { style: { margin: '0 0 8px' } }, Object.entries(SL.MACHINES).map(([k, mm]) =>
+      h('button', { 'data-machine': k, onclick: () => { if (sspinning || L.busy || k === smachine) return; L.machine = k; saveSL(); show(); } }, mm.name)));
+    sbox = h('div');
+    spotLine = h('div.dim', { style: { fontSize: '12px', margin: '8px 2px 0' } }, h('span'), h('span', { 'data-potwin': '' }, potWinText()));
+    snote = h('div.dim', { style: { fontSize: '12px', margin: '6px 2px 0' } });
+    shost = h('div.card.slotm.sltm', stabs, sbox, spotLine, snote);
+  }
+  if (!sui || smachine !== L.machine) slMount(L.machine);
+  // After the redraw has put the cabinet back on the page.
+  Promise.resolve().then(() => { if (sui) slControls(); });
+  return shost;
+}
+
+function slotCard() {
+  try { return slotTable(); } catch (e) {
+    console.error(e);
+    try { sui?.destroy(); } catch { /* already gone */ }
+    sui = null; shost = null; smachine = null;
+    return plainSlots();
+  }
 }
 
 // ---------- Play tabs ----------
