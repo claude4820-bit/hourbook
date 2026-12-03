@@ -108,7 +108,10 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   assert.equal($('button.sndb').textContent, 'Sound on');
   await click($('button.sndb'));
   assert.equal($('button.sndb').textContent, 'Sound off');
-  await click(byText('button.btn', 'Drop'));
+  const drop = byText('button.btn', 'Drop');
+  (await import('../js/ui/state.js')).changed('clock'); await sleep(50);
+  assert.equal(byText('button.btn', 'Drop'), drop, 'the clock leaves Plinko alone');
+  await click(drop);
   await sleep(2600);
   assert.ok(S.ledger.some((e) => e.kind === 'plinko'), 'plinko result saved');
 
