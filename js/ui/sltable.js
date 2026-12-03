@@ -792,9 +792,25 @@ function injectStyles() {
     linear-gradient(180deg, rgba(24, 29, 40, 0.94), rgba(11, 14, 21, 0.96));
   border: 1px solid rgba(255, 209, 102, 0.42);
   box-shadow: inset 0 0 18px rgba(255, 209, 102, 0.08);
+  position: relative;
+  overflow: hidden;
 }
 .slt-root[data-machine="vault"] .slt-jackpot-bar {
   display: flex;
+}
+/* A slow light sweep across the jackpot, the same as on its lobby tile. It never reacts to a spin. */
+.slt-jackpot-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(110deg, transparent 35%, rgba(255, 224, 138, 0.14) 50%, transparent 65%);
+  transform: translateX(-120%);
+  animation: sltJpShine 6s ease-in-out infinite;
+}
+@keyframes sltJpShine {
+  0%, 60% { transform: translateX(-120%); }
+  85%, 100% { transform: translateX(120%); }
 }
 .slt-jackpot-label {
   font-size: 9.5px;
@@ -812,6 +828,10 @@ function injectStyles() {
   border-radius: 50%;
   background: var(--slt-lime);
   box-shadow: 0 0 8px var(--slt-lime);
+  animation: sltJpLive 2s ease-in-out infinite;
+}
+@keyframes sltJpLive {
+  50% { opacity: 0.35; }
 }
 .slt-jackpot-val {
   font-size: 24px;
@@ -1413,7 +1433,8 @@ function injectStyles() {
 
 @media (prefers-reduced-motion: reduce) {
   .slt-reel-fast .slt-sym { filter: none; opacity: 1; }
-  .slt-jp-overlay, .slt-jp-title, .slt-cell-scatter::before { animation: none !important; }
+  .slt-jp-overlay, .slt-jp-title, .slt-cell-scatter::before, .slt-jackpot-live { animation: none !important; }
+  .slt-jackpot-bar::after { display: none; }
   .slt-cabinet, .slt-window-wrap, .slt-banner, .slt-spin-btn, .slt-stake-btn, .slt-midline { transition: none !important; }
 }
 `;

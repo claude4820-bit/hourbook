@@ -234,6 +234,10 @@ img.logo { object-fit: contain; flex: none; filter: drop-shadow(0 3px 6px rgba(0
 .chipb { padding: 8px 12px; border-radius: 10px; background: rgba(255, 255, 255, .06); border: 1px solid var(--line); font-size: 13px; color: var(--tx2); font-weight: 600; }
 .chipb.on { background: var(--volt); color: var(--volt-ink); border-color: var(--volt); }
 .chipb:disabled { opacity: .5; }
+/* Small buttons give a little under the finger, like the big ones already do. */
+button.pill, button.prop, button.chipb { transition: transform .12s ease-out; }
+button.pill:active, button.prop:active, button.chipb:active:not(:disabled) { transform: scale(.95); }
+@media (prefers-reduced-motion: reduce) { button.pill, button.prop, button.chipb { transition: none; } }
 .chipb .t { display: block; font: 500 9.5px/1.2 var(--mono); color: var(--tx3); margin-top: 2px; }
 .chipb.on .t { color: rgba(10, 16, 2, .65); }
 .kv { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; font-size: 14px; }
