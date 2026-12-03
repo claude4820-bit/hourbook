@@ -3,7 +3,7 @@ import { accrue } from '../core/wallet.js';
 
 export const S = {
   auth: 'loading', uid: null, role: null, me: null,
-  games: new Map(), bets: [], ledger: [], duels: [], priv: [], free5: null,
+  games: new Map(), picks: new Map(), bets: [], ledger: [], duels: [], priv: [], free5: null,
   friend: null, friendLedger: [], friendBets: [],
   prevSeen: null, hidden: 0,
   ui: { tab: 'today', sport: 'all', slip: [], betsTab: 'open', open: {}, tips: {}, sheet: null, away: null, playStart: Date.now(), lastCheck: Date.now(), chartRange: 'week', intro: false },

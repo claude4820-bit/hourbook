@@ -13,6 +13,7 @@ import { logo } from './logos.js';
 import { daysSection, firstTime } from './days.js';
 import { hexA, reduced } from './fx.js';
 import { comet, countdown, sheen, scoreUp } from './motion.js';
+import { picksFor } from '../data/picks.js';
 
 const SPORTS = [['all', 'All'], ['nfl', 'NFL'], ['nba', 'NBA'], ['ufc', 'UFC'], ['boxing', 'Boxing']];
 // Fighters have no team colors, so they get the ring's corners: red and blue.
@@ -141,6 +142,41 @@ function probBar(g) {
     h('div.cap', 'Chance to win, from the odds'));
 }
 
+const pct = (p) => `${Math.round(p * 100)}%`;
+const RESULT = { hit: ['Hit', 'hit'], miss: ['Miss', 'miss'], push: ['Push', 'dim'] };
+
+/**
+ * The football study's call on this game, when it made one: who it likes and how sure, against the
+ * odds. Tap for the spread, the total and the reasons. Shows nothing when there's no call.
+ */
+function aiStrip(g, now) {
+  if (g.sport !== 'nfl') return null;
+  const x = picksFor(g, S.picks);
+  if (!x) return null;
+  const s = x.fav;
+  const tag = h('span.aitag', 'AI');
+  if (started(g, now)) {
+    const r = RESULT[x.result];
+    return h('div.ai.done',
+      h('div.airow', tag, h('span.aitx', `Picked ${abbrOf(g, s)} at ${pct(x.chance)}`),
+        r ? h(`span.${r[1]}`, r[0]) : h('span.ailow', g.status === 'final' ? 'Scoring soon' : 'Locked at kickoff')));
+  }
+  const key = `ai:${g.id}`;
+  const open = !!S.ui.open[key];
+  const side = (p) => (s === 'home' ? p : 1 - p);
+  return h('button.ai', { class: x.confident ? 'sure' : '', 'aria-expanded': open ? 'true' : 'false',
+    onclick: () => { S.ui.open[key] = !open; changed('ui'); } },
+  h('div.airow', tag,
+    h('span.aitx', h('b', `${abbrOf(g, s)} ${pct(x.chance)}`), x.market != null ? h('span.dim', ` · odds ${pct(side(x.market))}`) : null),
+    x.confident ? h('span.aisure', 'Confident') : h('span.ailow', 'Low confidence')),
+  open ? h('div.aimore',
+    x.spread ? h('div', h('b', 'Spread '), `${abbrOf(g, x.spread.side)} ${fmtLine(x.spread.line)} · ${pct(x.spread.p)}${x.spread.confident ? ' · Confident' : ''}`) : null,
+    x.totals ? h('div', h('b', 'Total '), `${x.totals.over ? 'Over' : 'Under'} ${x.totals.line} · ${pct(x.totals.p)}${x.totals.confident ? ' · Confident' : ''}`) : null,
+    x.kalshi != null ? h('div', h('b', 'Kalshi '), `${abbrOf(g, s)} ${pct(side(x.kalshi))}`) : null,
+    x.why.map((e) => h('div.aiwhy', h('b', `${e.label}: `), e.why)),
+    h('div.aifine', 'A study, not advice. Calls are saved before kickoff and scored after.')) : null);
+}
+
 /** The Game of the Day card: two big logos facing off in their own colors. */
 function heroCard(g, now) {
   const team = !!g.home;
@@ -183,6 +219,7 @@ function heroCard(g, now) {
     h('div.stage', side(sa), h('div.vs', team ? 'AT' : 'VS'), side(sb)),
     h('div.why', `${whyLine(g)} · ${LEAGUE[g.sport] || ''}${g.event && !team ? ` · ${g.event}` : ''}`),
     probBar(g),
+    aiStrip(g, now),
     odds));
 }
 
@@ -212,7 +249,8 @@ function teamGame(g, now) {
     return h('div.card.game', glow,
       h('div.ghead', h('span', { class: fin ? '' : 'live' }, label), h('span', LEAGUE[g.sport])),
       teamCell(g, 'away', g.status === 'pre' ? '–' : s.away ?? 0, fin && s.away > s.home),
-      teamCell(g, 'home', g.status === 'pre' ? '–' : s.home ?? 0, fin && s.home > s.away));
+      teamCell(g, 'home', g.status === 'pre' ? '–' : s.home ?? 0, fin && s.home > s.away),
+      aiStrip(g, now));
   }
   return h('div.card.game', glow,
     h('div.ghead', h('span', `${clock(g.start, z)} · ${LEAGUE[g.sport]}`), g.odds ? null : h('span.soon', 'Lines soon')),
@@ -226,7 +264,8 @@ function teamGame(g, now) {
       teamCell(g, 'home'),
       oddBtn(f('spread', 'home'), f('spread', 'home') ? fmtLine(f('spread', 'home').line) : null),
       oddBtn(f('total', 'under'), f('total', 'under') ? `U ${f('total', 'under').line}` : null),
-      oddBtn(f('ml', 'home'))));
+      oddBtn(f('ml', 'home'))),
+    aiStrip(g, now));
 }
 
 function fighter(g, s, result) {

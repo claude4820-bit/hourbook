@@ -13,6 +13,7 @@ import { orbs, confetti, flash } from './ui/fx.js';
 import { peerPayload } from './ui/days.js';
 import { syncNav, sheetDrag } from './ui/motion.js';
 import { startUpdates } from './ui/update.js';
+import { startPicks } from './data/picks.js';
 import { payRate, steady } from './core/wallet.js';
 import { startOfLocalDay, nextLocalMidnight, localDateKey, HOUR } from './core/time.js';
 import { T, T1, hours } from './ui/format.js';
@@ -47,6 +48,8 @@ async function boot() {
   document.addEventListener('visibilitychange', onVisibility);
   document.addEventListener('input', (e) => { if (e.target?.dataset) e.target.dataset.dirty = '1'; }, true);
   startUpdates({ isBusy });
+  // Real games only: the demo's made-up games have no calls to match.
+  if (!S.demo) startPicks(S, changed);
   changed('auth');
 }
 
