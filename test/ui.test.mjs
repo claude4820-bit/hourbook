@@ -104,6 +104,16 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   await sleep(80);
   assert.equal($('.ai'), null, 'no calls, nothing shown');
 
+  // A score update while a finger is on a price waits, so the tap still lands on that price.
+  const pressed = $$('button.odd').find((b) => !b.disabled);
+  pressed.dispatchEvent(new w.MouseEvent('pointerdown', { bubbles: true }));
+  rerender('games');
+  await sleep(80);
+  assert.ok(pressed.isConnected, 'the pressed price is still on the page');
+  pressed.dispatchEvent(new w.MouseEvent('pointerup', { bubbles: true }));
+  await sleep(320);
+  assert.equal(pressed.isConnected, false, 'the board catches up once the finger lifts');
+
   // Today: pick a price, open the slip, stake 20, place it.
   assert.ok($$('.game').length > 0, 'games on the board');
   const odd = $$('button.odd').find((b) => !b.classList.contains('off') && !b.disabled);

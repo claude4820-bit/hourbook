@@ -55,10 +55,31 @@ async function boot() {
   setInterval(slowTick, 30e3);
   document.addEventListener('visibilitychange', onVisibility);
   document.addEventListener('input', (e) => { if (e.target?.dataset) e.target.dataset.dirty = '1'; }, true);
+  holdPresses();
   startUpdates({ isBusy });
   // Real games only: the demo's made-up games have no calls to match.
   if (!S.demo) startPicks(S, changed);
   changed('auth');
+}
+
+// A finger on a button holds back redraws from scores, the clock and the AI calls (see render),
+// so the button it pressed is still the one under it when the tap lands. They catch up just after.
+let pressing = false, missed = false, pressT = 0;
+function letGo() {
+  clearTimeout(pressT);
+  pressing = false;
+  if (missed) { missed = false; changed('clock'); }
+}
+function holdPresses() {
+  document.addEventListener('pointerdown', (e) => {
+    if (!e.target?.closest?.('button, a, [role=button]')) return;
+    pressing = true;
+    clearTimeout(pressT);
+    pressT = setTimeout(letGo, 4000); // a lost pointerup never freezes the page
+  }, true);
+  const up = () => { if (!pressing) return; clearTimeout(pressT); pressT = setTimeout(letGo, 200); };
+  document.addEventListener('pointerup', up, true);
+  document.addEventListener('pointercancel', up, true);
 }
 
 /** Something the player is in the middle of, which a reload would throw away or interrupt. */
@@ -107,7 +128,8 @@ function maybeAway() {
   const now = Date.now();
   const since = S.prevSeen;
   if (!since || now - since < 2 * HOUR) return;
-  setTimeout(() => {
+  setTimeout(function show() {
+    if (pressing) { setTimeout(show, 300); return; } // don't slide the page under a finger
     const earned = steady(since, now, tz()).earned;
     const settled = S.bets.filter((b) => b.status !== 'open' && (b.settledAt || 0) > since);
     S.ui.away = { earned, settled: settled.length, won: settled.filter((b) => b.status === 'won').length };
@@ -458,12 +480,16 @@ function render(keys) {
   if (only('intro')) return;
   // Play shows nothing from game scores, the clock or the AI calls, so those leave it alone and a tap is never lost to a redraw.
   // The shared jackpot is updated in place for the same reason.
-  const atTable = S.ui.tab === 'play' && !keys.has('all') && only('games', 'clock', 'jackpot', 'picks');
+  const quiet = !keys.has('all') && only('games', 'clock', 'jackpot', 'picks');
+  const atTable = S.ui.tab === 'play' && quiet;
+  // While a finger is on a button, those same background changes wait, so the button is still there when the tap lands.
+  const held = pressing && quiet;
+  if (held) missed = true;
   if (keys.has('jackpot')) refreshPot();
   if (!only('sheet', 'toast', 'tips', 'intro')) {
     noticeGain();
-    mount(shell.top, header());
-    if (!atTable) mount(shell.main, mainView());
+    if (!held) mount(shell.top, header());
+    if (!atTable && !held) { mount(shell.main, mainView()); missed = false; }
     // The dock is redrawn only when it changes, so a live score can't swallow a tap on a tab.
     const navKey = navState();
     if (navKey !== shell.navKey) { shell.navKey = navKey; mount(shell.nav, nav()); syncNav(shell.nav, shell.main); }
