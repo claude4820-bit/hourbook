@@ -183,14 +183,15 @@ function showcase() {
     }
     const now = performance.now();
     const step = -(e.clientX - drag.lx) * 0.42;
-    drag.v = 0.7 * drag.v + 0.3 * (step / Math.max(1, now - drag.t));
+    drag.v = 0.7 * drag.v + 0.3 * (step / Math.max(8, now - drag.t));
     drag.t = now; drag.lx = e.clientX;
     rot = drag.rot - dx * 0.42; target = rot;
     wake();
   });
   const letGo = () => {
     if (!drag) return;
-    const carry = drag.side ? Math.max(-1.6, Math.min(1.6, drag.v)) * 200 : 0;
+    // A flick carries on by at most one game, so a swipe never overshoots the one you wanted.
+    const carry = drag.side ? Math.max(-STEP * 0.8, Math.min(STEP * 0.8, drag.v * 160)) : 0;
     drag = null;
     target = Math.round((rot + carry) / STEP) * STEP;
     wake();
