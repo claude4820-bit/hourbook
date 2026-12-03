@@ -27,7 +27,7 @@ function plinkoArt() {
   }
   let slots = '';
   for (let i = 0; i < 6; i++) slots += `<rect class="s${i}" x="${25 + 12 * i}" y="70" width="10" height="9" rx="2.5"/>`;
-  return `<svg viewBox="0 0 120 84" preserveAspectRatio="xMidYMid meet">
+  return `<svg viewBox="17 -6 86 88" preserveAspectRatio="xMidYMid meet">
     <g class="pegs">${pegs}</g><g class="slots">${slots}</g>
     <g class="ball b1"><circle r="6" class="halo"/><circle r="3.4"/></g>
     <g class="ball b2"><circle r="6" class="halo"/><circle r="3.4"/></g></svg>`;
