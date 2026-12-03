@@ -228,28 +228,53 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   assert.match($('.bac-root [data-el="bet"]').textContent, /^10 T$/, 'Same Bet puts the same bets back');
   assert.equal($$('.bac-root .bac-chip-badge').length, 2);
 
-  // Slots: one spin on each machine, and Vault Rush adds to the shared jackpot.
+  // Slots on Gemini's cabinets: one spin on each machine, and Vault Rush adds to the shared jackpot.
+  const SL = await import('../js/core/slots.js');
   await click(byText('.tabs button', 'Slots'));
-  assert.ok($('.reels.r3'), 'Fruit Stand reels');
-  assert.ok($('.paytable table'), 'paytable shown');
-  for (const name of ['Fruit Stand', 'Coral Coast', 'Comet Dial', 'Vault Rush']) {
-    await click(byText('.slotm .tabs button', name));
-    await click(byText('button.btn', 'Spin'));
-    await sleep(200);
+  assert.ok($('.slt-root[data-machine="fruit"]'), 'Fruit Stand cabinet');
+  assert.equal($$('.slt-reel').length, 3, 'three reels');
+  assert.equal($$('main').length, 1, 'the cabinet brings no second <main>');
+  assert.deepEqual($$('.slt-stake-btn').map((b) => Number(b.textContent)), SL.MACHINES.fruit.stakes, 'stakes from the engine');
+  await click($('.slt-root [data-el="btn-info"]'));
+  assert.deepEqual($$('.slt-pay-row').map((r) => [r.children[0].textContent, r.children[1].textContent]), SL.MACHINES.fruit.table, 'paytable from the engine');
+  await click($('.slt-root [data-el="modal-close"]'));
+  await click(byText('.slt-stake-btn', '2'));
+  assert.match($('.slt-root [data-el="stake"]').textContent, /^2 T$/, 'stake picked');
+  const spinDone = async () => { for (let i = 0; i < 300 && $('.slt-spin-btn').disabled; i++) await sleep(100); assert.equal($('.slt-spin-btn').disabled, false, 'the spin finishes'); };
+  // The first spin runs at full speed; the rest with reduced motion, to keep the test quick.
+  await click($('.slt-spin-btn'));
+  assert.equal($('.slt-spin-btn').disabled, true, 'Spin waits for the reels');
+  assert.ok($$('.sltm .tabs button').every((b) => b.disabled), 'machines stay put mid-spin');
+  await spinDone();
+  assert.equal(S.hidden || 0, 0, 'the balance shows the result once the reels stop');
+  assert.match($('.slt-banner').dataset.tone, /win|loss|info/, 'the result shows');
+  if ($('.slt-banner').dataset.tone === 'loss') assert.match($('.slt-banner').textContent, /Not this spin\./);
+  const fruitRoot = $('.slt-root');
+  (await import('../js/ui/state.js')).changed('me'); await sleep(80);
+  assert.equal($('.slt-root'), fruitRoot, 'a redraw keeps the same cabinet');
+  const reduce = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
+  w.matchMedia = reduce; globalThis.matchMedia = reduce;
+  for (const [id, name, reels] of [['coral', 'Coral Coast', 5], ['comet', 'Comet Dial', 3], ['vault', 'Vault Rush', 3]]) {
+    await click(byText('.sltm .tabs button', name));
+    assert.ok($(`.slt-root[data-machine="${id}"]`), `${name} cabinet`);
+    assert.equal($$('.slt-reel').length, reels, `${name} reels`);
+    await click($('.slt-spin-btn'));
+    await spinDone();
+    assert.equal(S.hidden || 0, 0, `${name}: the balance shows the result`);
   }
-  assert.ok($('.reels.r3'), 'Vault Rush reels');
-  assert.ok($('[data-pot]'), 'jackpot shown');
+  delete w.matchMedia; delete globalThis.matchMedia;
+  assert.ok($('.slt-jackpot-val'), 'jackpot shown');
   for (const g of ['fruit', 'coral', 'comet', 'vault']) {
     assert.equal(S.me.stats[`${g}Rounds`], 1, `${g} spin counted`);
     assert.ok(S.ledger.some((e) => e.kind === 'casino' && e.game === g), `${g} spin recorded`);
   }
   assert.ok(S.jackpot.pot >= 250, 'the pot holds at least its seed');
-  const potEl = $('[data-pot]');
+  const vaultRoot = $('.slt-root');
   S.jackpot = { ...S.jackpot, pot: 999.5 };
   (await import('../js/ui/state.js')).changed('jackpot');
-  await sleep(60);
-  assert.equal($('[data-pot]'), potEl, 'the jackpot updates without redrawing the table');
-  assert.equal(potEl.textContent, '999.5 T');
+  await sleep(500);
+  assert.equal($('.slt-root'), vaultRoot, 'the jackpot updates without redrawing the cabinet');
+  assert.equal($('.slt-jackpot-val').textContent, '999.5 T');
 
   // 1v1: send a Clash Royale challenge.
   const send = byText('button.btn', 'Challenge');

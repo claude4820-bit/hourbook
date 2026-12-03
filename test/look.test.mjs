@@ -180,6 +180,32 @@ test("Gemini's baccarat table is looks only: no imports, network, saving or rand
   }
 });
 
+test("Gemini's slot cabinets are looks only: no imports, network, saving or randomness", async () => {
+  const { readFile } = await import('node:fs/promises');
+  const src = await readFile(new URL('../js/ui/sltable.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /\bimport\b|fetch\(|XMLHttpRequest|WebSocket|localStorage|sessionStorage|cookie|Math\.random|crypto|eval\(|new Function|db\(\)|firebase|https?:|url\(/, 'sltable.js stays on the page');
+  assert.doesNotMatch(src, /<(main|header|footer|section|nav|aside)\b/, 'no page landmarks inside the app');
+  assert.doesNotMatch(src, /[–—]/, 'no dashes in its words');
+  const exported = [...src.matchAll(/^export\s+(?:function|const|let)\s+(\w+)/gm)].map((m) => m[1]);
+  assert.deepEqual(exported, ['mount']);
+  const SL = await import('../js/core/slots.js');
+  // The prize dial's twelve segments are the engine's, in the same order.
+  assert.deepEqual(JSON.parse(src.match(/DIAL_MULTIPLIERS = Object\.freeze\((\[[^\]]*\])\)/)[1]), SL.DIAL);
+  // Every symbol the engine can land has its own art on that machine.
+  for (const [id, m] of Object.entries(SL.MACHINES)) {
+    const at = src.indexOf(`if (machine === '${id}') {`);
+    assert.ok(at > 0, `${id} art`);
+    const part = src.slice(at, src.indexOf('default:', at));
+    for (const s of Object.keys(m.syms)) if (s !== '-') assert.ok(part.includes(`case '${s}':`), `${id} ${s} art`);
+  }
+  // Its classes all start with slt-, so nothing it styles can reach Plinko or the other tables.
+  const start = src.indexOf('style.textContent = `') + 'style.textContent = `'.length;
+  const css = src.slice(start, src.indexOf('document.head.appendChild(style)')).replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const m of css.matchAll(/^([^\s@}][^{]*)\{/gm)) {
+    for (const sel of m[1].split(',')) assert.match(sel.trim(), /^\.slt-|^\d+%|^from|^to/, `selector ${sel.trim()}`);
+  }
+});
+
 test("Gemini's roulette table is looks only: no imports, network, saving or randomness", async () => {
   const { readFile } = await import('node:fs/promises');
   const src = await readFile(new URL('../js/ui/rltable.js', import.meta.url), 'utf8');
