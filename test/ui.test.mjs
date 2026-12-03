@@ -130,6 +130,9 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   assert.ok($('.rlast .rp'), 'last result shown');
   assert.ok(S.ledger.some((e) => e.kind === 'casino' && e.game === 'roulette' && e.rounds === 1), 'spin recorded');
   assert.equal(S.me.stats.rouletteRounds, 1);
+  const cell = $('button.rc[data-n="17"]');
+  (await import('../js/ui/state.js')).changed('games'); await sleep(50);
+  assert.equal($('button.rc[data-n="17"]'), cell, 'score updates leave the table alone');
 
   // 1v1: send a Clash Royale challenge.
   const send = byText('button.btn', 'Challenge');
