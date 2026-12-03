@@ -1,5 +1,13 @@
 // One shared state object and a batched re-render.
 import { accrue } from '../core/wallet.js';
+import config from '../config.js';
+
+/** True when this copy runs as the demo: no Firebase config (a preview copy) or ?demo in the address.
+ *  Worked out the same way app.js picks the store, before anything is loaded. */
+export const isDemo = (search = globalThis.location?.search || '', cfg = config) => !cfg?.firebase?.apiKey || /[?&]demo\b/.test(search);
+/** Where a table keeps its saved state on this phone. The demo uses its own keys, so a demo hand
+ *  left half played can never be picked up and paid by the real game on the same phone. */
+export const saveKey = (key, demo = isDemo()) => (demo ? `${key}-demo` : key);
 
 export const S = {
   auth: 'loading', uid: null, role: null, me: null,
