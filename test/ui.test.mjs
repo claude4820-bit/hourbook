@@ -165,18 +165,36 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   assert.match($('[data-el="bet"]').textContent, /^15$/, 'with the same bet');
   assert.equal($$('.hb-card').length, 0, 'and a clear table');
 
-  // Roulette: put chips on 17 and on red, then spin.
+  // Roulette on Gemini's wheel: a 5 chip on 17, a 5 chip on red and a corner, then spin.
   await click(byText('.tabs button', 'Roulette'));
-  await click($('button.rc[data-n="17"]'));
-  await click(byText('button.ro', 'Red'));
-  await click(byText('button.btn', 'Spin'));
-  await sleep(200);
-  assert.ok($('.rlast .rp'), 'last result shown');
+  const wheel = $('.hbr-root');
+  assert.ok(wheel, 'the roulette table is up');
+  assert.equal($$('main').length, 1, 'the table brings no second <main>');
+  await click($('.hbr-cell[data-number="17"]'));
+  await click($('.hbr-cell[aria-label="Bet RED"]'));
+  await click($('.hbr-split-dot[aria-label="Corner bet 17, 18, 20, 21"]'));
+  assert.match($('.hbr-root [data-el="bet"]').textContent, /^15 T$/, 'three 5 T chips on the table');
+  assert.equal($$('.hbr-root .hbr-chip-badge').length, 3, 'each bet shows its chip');
+  const before = S.ledger.length;
+  await click($('.hbr-root [data-el="btn-spin"]'));
+  assert.ok($('.hbr-root[data-phase="spinning"]'), 'the wheel spins');
+  for (let i = 0; i < 80 && !$('.hbr-root[data-phase="result"]'); i++) await sleep(100);
+  await sleep(100);
+  assert.ok($('.hbr-root[data-phase="result"]'), 'the ball lands');
+  assert.equal(S.ledger.length, before + 1, 'one spin recorded');
   assert.ok(S.ledger.some((e) => e.kind === 'casino' && e.game === 'roulette' && e.rounds === 1), 'spin recorded');
   assert.equal(S.me.stats.rouletteRounds, 1);
-  const cell = $('button.rc[data-n="17"]');
-  (await import('../js/ui/state.js')).changed('games'); await sleep(50);
-  assert.equal($('button.rc[data-n="17"]'), cell, 'score updates leave the table alone');
+  assert.equal(S.hidden || 0, 0, 'the balance shows the result once the ball is down');
+  assert.ok($('.hbr-history .hbr-pill'), 'the number shows in Recent');
+  assert.match($('.hbr-banner').dataset.tone, /win|loss|info/, 'the result shows');
+  if ($('.hbr-banner').dataset.tone === 'loss') assert.match($('.hbr-banner').textContent, /Not this spin\./);
+  (await import('../js/ui/state.js')).changed('me'); await sleep(80);
+  assert.equal($('.hbr-root'), wheel, 'a redraw keeps the same table');
+  await click($('.hbr-root [data-el="btn-clear"]'));
+  assert.match($('.hbr-root [data-el="bet"]').textContent, /^0 T$/, 'Clear takes the chips off');
+  await click($('.hbr-root [data-el="btn-rebet"]'));
+  assert.match($('.hbr-root [data-el="bet"]').textContent, /^15 T$/, 'Rebet puts the same bets back');
+  assert.equal($$('.hbr-root .hbr-chip-badge').length, 3);
 
   // Baccarat: bet Banker and Dragon 7, then deal.
   await click(byText('.tabs button', 'Baccarat'));
