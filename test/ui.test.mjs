@@ -196,6 +196,7 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
     if (stand && !stand.disabled) await click(stand); else await sleep(150);
   }
   assert.ok($('[data-panel="result"].is-active'), 'the hand finished');
+  assert.equal(S.hidden || 0, 0, 'the balance shows the result once the dealer is done');
   assert.ok($$('.hb-card').length >= 4, 'cards on the table');
   assert.ok($('.hb-result-banner.is-show'), 'the result shows');
   assert.ok(S.ledger.some((e) => e.kind === 'casino' && e.game === 'bj' && e.rounds === 1), 'hand recorded');

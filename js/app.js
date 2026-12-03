@@ -446,7 +446,7 @@ function render(keys) {
   if (keys.has('ledger') || keys.has('me')) sharePeer();
 
   if (!shell) {
-    shell = { top: h('div'), main: h('main'), slip: h('div'), nav: h('div'), sheet: h('div'), toasts: h('div.toasts'), intro: h('div') };
+    shell = { top: h('div.topwrap'), main: h('main'), slip: h('div'), nav: h('div'), sheet: h('div'), toasts: h('div.toasts'), intro: h('div') };
     mount(root, shell.top, shell.main, shell.slip, shell.nav, shell.sheet, shell.intro, shell.toasts);
     keys = new Set(['all']);
   }
