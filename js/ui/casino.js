@@ -2,7 +2,7 @@
 // this file only shows them and moves T in and out of the wallet.
 // Visual modules (for example from a designer) can drop in later: every update goes through show().
 import { h } from './dom.js';
-import { S, changed, db, liveWallet, toast, saveKey } from './state.js';
+import { S, changed, db, liveWallet, toast, saveKey, showsBalance, holdPay } from './state.js';
 import { maxStake } from '../core/wallet.js';
 import { T, signedT, hours } from './format.js';
 import { label, red, rank, suit } from '../core/cards.js';
@@ -45,9 +45,9 @@ function saveBJ() { try { localStorage.setItem(BJ_KEY, JSON.stringify({ stake: B
 
 /** Keeps a hand's payout off the balance until the dealer has played it out on the table,
  *  so the header never tells the result first. The money is already paid; this only waits to show it. */
-let bjHid = 0, bjHidT = 0;
-function bjHide(v) {
-  S.hidden = Math.round(((S.hidden || 0) + v - bjHid) * 100) / 100 || 0; bjHid = v; changed('me');
+let bjHidT = 0;
+function bjHide(v, change = v) {
+  holdPay(v, change);
   clearTimeout(bjHidT);
   if (v) bjHidT = setTimeout(() => bjHide(0), 20e3); // never longer than a hand can take
 }
@@ -65,7 +65,8 @@ async function bjDeal() {
   B.busy = true; show();
   const r = BJ.deal(B.stake, B.shoe);
   B.shoe = r.shoe; saveBJ(); // the cards are used up either way
-  if (r.phase === 'done' && ui) bjHide(r.payout); // a natural: the payout shows once the cards are up
+  // A natural: the payout shows once the cards are up. This save also takes the stake, so the wallet moves by the difference.
+  if (r.phase === 'done' && ui) bjHide(r.payout, r.payout - B.stake);
   try {
     await db().casino('bj', r.phase === 'done' ? { stake: B.stake, payout: r.payout, round: true } : { stake: B.stake });
     B.round = r; B.fresh = r;
@@ -153,7 +154,7 @@ function paint(r) {
 }
 
 function ending(r) {
-  if (bjHid) bjHide(0);
+  if (S.held) bjHide(0);
   r.hands.forEach((hd, j) => { const [kind, text] = OUTCOME[hd.result](hd); ui.setHandOutcome(j, kind, text); });
   ui.setActiveHand(null);
   const net = num2(r.payout - r.staked), dv = BJ.handValue(r.dealer).total;
@@ -904,6 +905,9 @@ function potWinText() {
 }
 // The cabinet on screen, and the spin it is playing back.
 let sui = null, shost = null, sbox = null, stabs = null, spotLine = null, snote = null, smachine = null, sspinning = false, sHid = 0;
+
+// Pay ticks in between redraws: each open table shows the header's number, not the last redraw's.
+showsBalance((b) => { for (const t of [ui, rui, cui, sui]) t?.setBalance(b); });
 
 /** Update the pot in place, so the other player's spins don't redraw the table under your finger.
  *  Held while reels turn, so a jackpot isn't given away before the Vaults land. */

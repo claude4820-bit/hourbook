@@ -43,8 +43,29 @@ export const tz = () => S.me?.tz || Intl.DateTimeFormat().resolvedOptions().time
 export function liveWallet(me = S.me, now = Date.now()) {
   if (!me?.wallet) return null;
   const w = accrue(me.wallet, now, me.tz || tz());
-  // A Plinko ball still falling: its stake is gone but its result isn't shown yet.
-  return me === S.me && S.hidden ? { ...w, b: w.b - S.hidden } : w;
+  if (me !== S.me) return w;
+  // A ball still falling or a hand still being dealt: its stake is gone but its result isn't shown yet.
+  const h = S.held, landed = h && (h.change <= 0.05 || w.b >= h.from + h.change - 0.05);
+  const hide = (S.hidden || 0) + (h ? (landed ? h.amount : h.amount - h.change) : 0);
+  return hide ? { ...w, b: w.b - hide } : w;
+}
+
+/** Holds a blackjack payout off the balance until the dealer's cards show it. `change` is what the
+ *  hand's save moves the wallet by. Until that reaches the wallet only the rest is held, so the
+ *  balance never dips while the payment is on its way, and never shows the result early once it lands.
+ *  Looks only: the wallet itself is never touched here. */
+export function holdPay(amount, change = amount) {
+  const w = amount > 0 && S.me?.wallet ? accrue(S.me.wallet, Date.now(), tz()) : null;
+  S.held = w ? { amount, change, from: w.b } : null;
+  changed('me');
+}
+
+/** Game tables that show the balance. Pay comes in every second but the page only redraws every
+ *  half minute, so the header's tick hands each table the same number it shows. */
+const balanceViews = new Set();
+export function showsBalance(fn) { balanceViews.add(fn); }
+export function balanceTick(b) {
+  for (const fn of balanceViews) { try { fn(b); } catch { /* a table that has gone keeps the rest going */ } }
 }
 
 /** Toasts. */

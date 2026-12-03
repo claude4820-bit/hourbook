@@ -1,7 +1,7 @@
 // Hourbook app shell: sign-in gate, header, tabs, bet slip sheet, toasts.
 import config from './config.js';
 import { h, mount, icon } from './ui/dom.js';
-import { S, setStore, db, onRender, changed, tz, liveWallet, toast, getToasts, dropToast } from './ui/state.js';
+import { S, setStore, db, onRender, changed, tz, liveWallet, toast, getToasts, dropToast, balanceTick } from './ui/state.js';
 import { todayView } from './ui/today.js';
 import { slipView, slipBar } from './ui/slip.js';
 import { betsView } from './ui/bets.js';
@@ -274,6 +274,7 @@ function checkIn(now) {
 // ---------- ticks ----------
 
 let shownB = null;
+let tableB = null; // the number the game tables were last handed
 
 /** Money from a win the player just had flies into the balance, which then pops and counts up
  *  from the number already on screen. Looks only: the count ends at whatever the wallet says. */
@@ -309,6 +310,9 @@ function tick() {
   if (bal && !rolling) {
     bal.textContent = T1(w.b);
     painted = w.b;
+    // The open game table shows the same number, not the one from the last redraw.
+    const tenths = Math.round(w.b * 10) / 10;
+    if (tenths !== tableB) { tableB = tenths; balanceTick(tenths); }
     bal.parentElement.classList.toggle('neg', w.b < 0);
     // A bet, a drop or a payout moves the balance by more than pay does in a second.
     if (shownB != null && Math.abs(w.b - shownB) > 1.5) flash(bal.parentElement, w.b > shownB ? 'up' : 'down');

@@ -206,6 +206,15 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   await click(byText('.lstrip button', 'Blackjack'));
   const felt = $('.hb-bj-root');
   assert.ok(felt, 'the blackjack table is up');
+  const { liveWallet } = await import('../js/ui/state.js');
+  assert.equal(Number($('.hb-bj-root [data-el="balance"]').textContent.replace(/,/g, '')), Math.round(liveWallet().b * 10) / 10,
+    'the table shows the balance at once, not counting up from zero');
+  const { balanceTick } = await import('../js/ui/state.js');
+  const bjBal = () => Number($('.hb-bj-root [data-el="balance"]').textContent.replace(/,/g, '').replace(/T$/, ''));
+  const nowB = Math.round(liveWallet().b * 10) / 10;
+  balanceTick(nowB + 0.1);
+  assert.equal(bjBal(), Math.round((nowB + 0.1) * 10) / 10, 'pay ticking in reaches the open table at once, the same number as the header');
+  balanceTick(nowB);
   assert.equal($$('main').length, 1, 'the table brings no second <main>');
   await click($('[data-chip="5"]'));
   assert.match($('[data-el="bet"]').textContent, /^15$/, 'a 5 chip adds to the 10 T bet');
@@ -216,6 +225,8 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   }
   assert.ok($('[data-panel="result"].is-active'), 'the hand finished');
   assert.equal(S.hidden || 0, 0, 'the balance shows the result once the dealer is done');
+  assert.equal(S.held || null, null, 'no payout still held back');
+  assert.equal(bjBal(), Math.round(liveWallet().b * 10) / 10, 'the table and the wallet agree after the hand');
   assert.ok($$('.hb-card').length >= 4, 'cards on the table');
   assert.ok($('.hb-result-banner.is-show'), 'the result shows');
   assert.ok(S.ledger.some((e) => e.kind === 'casino' && e.game === 'bj' && e.rounds === 1), 'hand recorded');

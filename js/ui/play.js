@@ -1,6 +1,6 @@
 // Play: Plinko and 1v1s with Ram.
 import { h, icon } from './dom.js';
-import { S, changed, db, liveWallet, toast } from './state.js';
+import { S, changed, db, liveWallet, toast, showsBalance } from './state.js';
 import { ROWS, MULTS, MAX_BALLS, STAKES, drop } from '../core/plinko.js';
 import { maxStake } from '../core/wallet.js';
 import { T, signedT, hours } from './format.js';
@@ -162,6 +162,7 @@ function plainPlinko() {
 
 // ---------- Gemini's board (plktable.js), driven by drop() and the wallet ----------
 let pui = null, phost = null, pstatsBox = null, ptipBox = null;
+showsBalance((b) => pui?.setBalance(b)); // the header's tick keeps the board's balance in step
 const T2 = (x) => `${(Math.round(x * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })} T`;
 
 function plkStats() {
