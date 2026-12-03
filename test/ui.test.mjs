@@ -225,6 +225,8 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   }
   assert.ok($('[data-panel="result"].is-active'), 'the hand finished');
   assert.equal(S.hidden || 0, 0, 'the balance shows the result once the dealer is done');
+  assert.equal(S.held || null, null, 'no payout still held back');
+  assert.equal(bjBal(), Math.round(liveWallet().b * 10) / 10, 'the table and the wallet agree after the hand');
   assert.ok($$('.hb-card').length >= 4, 'cards on the table');
   assert.ok($('.hb-result-banner.is-show'), 'the result shows');
   assert.ok(S.ledger.some((e) => e.kind === 'casino' && e.game === 'bj' && e.rounds === 1), 'hand recorded');
