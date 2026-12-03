@@ -121,6 +121,16 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   assert.ok(S.ledger.some((e) => e.kind === 'casino' && e.game === 'bj' && e.rounds === 1), 'hand recorded');
   assert.equal(S.me.stats.bjRounds, 1);
 
+  // Roulette: put chips on 17 and on red, then spin.
+  await click(byText('.tabs button', 'Roulette'));
+  await click($('button.rc[data-n="17"]'));
+  await click(byText('button.ro', 'Red'));
+  await click(byText('button.btn', 'Spin'));
+  await sleep(200);
+  assert.ok($('.rlast .rp'), 'last result shown');
+  assert.ok(S.ledger.some((e) => e.kind === 'casino' && e.game === 'roulette' && e.rounds === 1), 'spin recorded');
+  assert.equal(S.me.stats.rouletteRounds, 1);
+
   // 1v1: send a Clash Royale challenge.
   const send = byText('button.btn', 'Challenge');
   if (send) { await click(send); await sleep(300); assert.ok(S.duels.length >= 1, 'duel created'); }
