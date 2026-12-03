@@ -10,6 +10,7 @@ import { GAMES, casinoView } from './casino.js';
 import { mount as mountPlinko } from './plktable.js';
 import { settle as winMoment } from './wins.js';
 import { lobbyView, lobbyHead, gameStrip, takeEntering } from './lobby.js';
+import { growFrom } from './vfx.js';
 
 // ---------- Plinko ----------
 const P = { canvas: null, ctx: null, balls: [], flashes: new Map(), hits: [], stake: 10, raf: 0, w: 0, hgt: 0, slotEls: [] };
@@ -328,10 +329,12 @@ export function playView() {
   if (game === 'lobby') return h('div', lobbyHead(), lobbyView(), h('div.sec', h('span', '1v1')), duelsCard());
   const name = GAMES.find(([k]) => k === game)[1];
   const enter = takeEntering();
+  const view = h(`div.gview${enter ? '.genter' : ''}`, game === 'plinko' ? plinkoCard() : casinoView(game));
+  if (enter) growFrom(view);
   return h('div',
     gameStrip(game),
     h('div.sec', h('span', h('span.ic', icon('play')), name), game === 'plinko' ? soundPill() : null),
-    h(`div.gview${enter ? '.genter' : ''}`, game === 'plinko' ? plinkoCard() : casinoView(game)),
+    view,
     h('div.sec', h('span', '1v1')), duelsCard());
 }
 

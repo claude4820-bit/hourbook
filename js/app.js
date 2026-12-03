@@ -18,6 +18,7 @@ import { signInPlace, signInError } from './ui/signin.js';
 import { casinoBusy, refreshPot } from './ui/casino.js';
 import { onPlay as winsOnPlay } from './ui/wins.js';
 import { onPlay as lobbyOnPlay } from './ui/lobby.js';
+import { ambient, startVfx, payFlight, markWin, forgetWin } from './ui/vfx.js';
 import { payRate, steady, START_BALANCE } from './core/wallet.js';
 import { startOfLocalDay, nextLocalMidnight, localDateKey, HOUR } from './core/time.js';
 import { T, T1, hours } from './ui/format.js';
@@ -36,6 +37,9 @@ async function boot() {
   // ?demo opens the local demo (made-up games, nothing saved online), even on the real site.
   const demo = /[?&]demo\b/.test(globalThis.location?.search || '');
   document.body.prepend(orbs());
+  const motes = ambient();
+  if (motes) document.body.prepend(motes);
+  startVfx();
   if (config?.firebase?.apiKey && !demo) {
     const { createFirebaseStore } = await import('./data/firebase.js');
     store = createFirebaseStore(config.firebase);
@@ -88,7 +92,7 @@ function collectDuels() {
     if (!['done', 'void', 'canceled', 'declined'].includes(d.status)) continue;
     collecting.add(d.id);
     db().collectDuel(d.id).then(() => {
-      if (d.status === 'done' && d.winner === S.uid) toast(`You won the 1v1 · +${T(d.stake * 2)}`);
+      if (d.status === 'done' && d.winner === S.uid) { markWin(); toast(`You won the 1v1 · +${T(d.stake * 2)}`); }
       else if (d.status === 'void') toast('You two tapped different winners, so both stakes came back.');
     }).catch((e) => { console.warn(e); collecting.delete(d.id); });
   }
@@ -150,6 +154,7 @@ function cheerWins() {
     if (first || was !== 'open' || b.status === 'open') continue;
     const title = b.title || 'Your bet';
     if (b.status === 'won') {
+      markWin();
       confetti();
       toast(`Winner. ${title} paid ${T(b.payout)}.`, null, 4200, 'win');
     } else if (b.status === 'lost') {
@@ -200,10 +205,11 @@ function onVisibility() {
 }
 
 let rolling = 0;
-function rollUp(from) {
+let painted = null; // the number the header balance last showed
+function rollUp(from, ms = 900) {
   const el = document.getElementById('hb-bal');
-  if (!el || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return;
-  const t0 = performance.now(), ms = 900;
+  if (!el || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) { rolling = 0; return; }
+  const t0 = performance.now();
   rolling = t0 + ms;
   const step = (t) => {
     const to = liveWallet()?.b ?? from;
@@ -211,6 +217,7 @@ function rollUp(from) {
     const e = 1 - (1 - k) ** 3;
     const node = document.getElementById('hb-bal');
     if (node) node.textContent = T1(from + (to - from) * e);
+    painted = from + (to - from) * e;
     if (k < 1) requestAnimationFrame(step); else rolling = 0;
   };
   requestAnimationFrame(step);
@@ -229,13 +236,40 @@ function checkIn(now) {
 
 let shownB = null;
 
+/** Money from a win the player just had flies into the balance, which then pops and counts up
+ *  from the number already on screen. Looks only: the count ends at whatever the wallet says. */
+function noticeGain(settled = false) {
+  const w = liveWallet();
+  if (!w || painted == null || rolling) return;
+  // Nothing new on screen to add (a blackjack hand pays as it's played): that win gets no flight later.
+  if (w.b - painted <= 1.5) { if (settled) forgetWin(); return; }
+  const from = painted;
+  // The number on screen holds still until the light arrives.
+  rolling = performance.now() + 3000;
+  if (payFlight(w.b - from, () => { flash(document.querySelector('.top .bal'), 'up'); rollUp(from, 650); })) shownB = w.b;
+  else rolling = 0;
+}
+
+/** What the header shows: the wallet, or the number mid-count while it rolls. */
+function balText(w) {
+  const on = rolling && document.getElementById('hb-bal')?.textContent;
+  if (on) return on;
+  if (!w) return '…';
+  painted = w.b;
+  return T1(w.b);
+}
+
 function tick() {
   if (S.auth !== 'in' || !S.me?.wallet) return;
   const now = Date.now();
   const w = liveWallet();
+  // A count that never got going lets the balance show again.
+  if (rolling && performance.now() > rolling + 500) rolling = 0;
+  noticeGain(true);
   const bal = document.getElementById('hb-bal');
   if (bal && !rolling) {
     bal.textContent = T1(w.b);
+    painted = w.b;
     bal.parentElement.classList.toggle('neg', w.b < 0);
     // A bet, a drop or a payout moves the balance by more than pay does in a second.
     if (shownB != null && Math.abs(w.b - shownB) > 1.5) flash(bal.parentElement, w.b > shownB ? 'up' : 'down');
@@ -260,8 +294,8 @@ function slowTick() {
 
 function gate() {
   const a = S.auth;
-  const brand = h('div', { style: { display: 'flex', flexDirection: 'column', gap: '14px' } }, h('span.mark', icon('mark')), h('h1', 'HOUR', h('span', 'BOOK')));
-  if (a === 'loading' || a === 'checking') return h('div.gate', brand, h('p', 'Loading…'));
+  const brand = h('div.boot-brand', h('span.mark', icon('mark')), h('h1', 'HOUR', h('span', 'BOOK')));
+  if (a === 'loading' || a === 'checking') return h('div.gate.boot', brand, h('div.boot-bar', h('i')), h('p', 'Loading…'));
   if (a === 'denied') {
     return h('div.gate', brand,
       h('p', `${S.email || 'This account'} isn't on the list yet.`),
@@ -308,7 +342,7 @@ function header() {
     h('div.sp'),
     h('button.replay', { 'aria-label': 'Replay your daily pulse', onclick: () => { S.ui.intro = true; changed('intro'); } }, icon('pulse')),
     h('button.bal', { class: w && w.b < 0 ? 'neg' : '', onclick: () => go('wallet') },
-      h('span.v.num', { id: 'hb-bal' }, w ? T1(w.b) : '…')));
+      h('span.v.num', { id: 'hb-bal' }, balText(w))));
 }
 
 function navCounts() {
@@ -397,7 +431,11 @@ function render(keys) {
     mount(root, gate(), h('div.toasts', toastsView()));
     return;
   }
-  if (!S.me?.wallet) { shell = null; mount(root, h('div.gate', h('p', 'Loading your wallet…'))); return; }
+  if (!S.me?.wallet) {
+    shell = null;
+    mount(root, h('div.gate.boot', h('div.boot-brand', h('span.mark', icon('mark')), h('h1', 'HOUR', h('span', 'BOOK'))), h('div.boot-bar', h('i')), h('p', 'Loading your wallet…')));
+    return;
+  }
 
   watchDay();
   maybeAway();
@@ -423,6 +461,7 @@ function render(keys) {
   const atTable = S.ui.tab === 'play' && !keys.has('all') && only('games', 'clock', 'jackpot', 'picks');
   if (keys.has('jackpot')) refreshPot();
   if (!only('sheet', 'toast', 'tips', 'intro')) {
+    noticeGain();
     mount(shell.top, header());
     if (!atTable) mount(shell.main, mainView());
     // The dock is redrawn only when it changes, so a live score can't swallow a tap on a tab.
