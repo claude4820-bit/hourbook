@@ -137,6 +137,16 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   (await import('../js/ui/state.js')).changed('games'); await sleep(50);
   assert.equal($('button.rc[data-n="17"]'), cell, 'score updates leave the table alone');
 
+  // Baccarat: bet Banker and Dragon 7, then deal.
+  await click(byText('.tabs button', 'Baccarat'));
+  await click($('button.bspot[data-spot="banker"]'));
+  await click($('button.bspot[data-spot="dragon"]'));
+  await click(byText('button.btn', 'Deal'));
+  await sleep(200);
+  assert.ok($$('.pcard').length >= 4, 'baccarat cards shown');
+  assert.ok(S.ledger.some((e) => e.kind === 'casino' && e.game === 'baccarat' && e.rounds === 1), 'baccarat hand recorded');
+  assert.equal(S.me.stats.baccaratRounds, 1);
+
   // 1v1: send a Clash Royale challenge.
   const send = byText('button.btn', 'Challenge');
   if (send) { await click(send); await sleep(300); assert.ok(S.duels.length >= 1, 'duel created'); }

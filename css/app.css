@@ -537,3 +537,16 @@ main.from-l { animation: from-l .22s cubic-bezier(.2, .9, .25, 1); }
 .rp { min-width: 26px; height: 22px; padding: 0 4px; border-radius: 6px; font: 700 11px/22px var(--mono); text-align: center; color: #fff; opacity: .7; }
 .rp.red { background: #a8323a; } .rp.black { background: #1c222d; } .rp.green { background: #1d7a4f; }
 .rp.now { opacity: 1; box-shadow: 0 0 0 1.5px var(--volt); }
+/* Baccarat: Player, Tie, Banker across, side bets under them, and a bead road of past results. */
+.bmain, .bside { display: grid; gap: 6px; margin-top: 6px; }
+.bmain { grid-template-columns: 1fr .8fr 1fr; }
+.bside { grid-template-columns: repeat(4, 1fr); }
+.bspot { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; height: 46px; border-radius: 10px; background: rgba(255, 255, 255, .05); border: 1px solid var(--line); color: var(--tx); }
+.bspot.big { height: 60px; }
+.bspot .n { font-weight: 700; font-size: 12.5px; }
+.bspot .p { font: 600 10.5px/1 var(--mono); color: var(--tx3); }
+.bspot.player { border-color: rgba(0, 229, 255, .45); } .bspot.banker { border-color: rgba(255, 59, 92, .45); } .bspot.tie { border-color: rgba(184, 255, 44, .4); }
+.bspot.hit { box-shadow: 0 0 0 2px var(--volt), 0 0 12px rgba(200, 255, 80, .45); }
+.bead { width: 20px; height: 20px; border-radius: 50%; font: 800 10px/20px var(--mono); text-align: center; color: #fff; opacity: .7; }
+.bead.P { background: #1d6fa8; } .bead.B { background: #a8323a; } .bead.T { background: #1d7a4f; }
+.bead.now { opacity: 1; box-shadow: 0 0 0 1.5px var(--volt); }
