@@ -834,3 +834,27 @@ button.ai:active { transform: scale(.985); }
   .ltile.tilt, .gotd.tilt, .ltile.tilt .lt-art { transform: none; }
   .gview.genter.zoom, .boot .mark::after, .boot-bar i, .boot h1 { animation: none !important; }
 }
+
+/* ---------- Card glint: light catches a card face as it lands or turns over ---------- */
+.hb-card-front::before, .bac-card-face::before {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 1;
+  background:
+    linear-gradient(115deg, transparent 32%, rgba(255, 255, 255, .7) 46%, transparent 60%) 130% 0 / 260% 100% no-repeat,
+    radial-gradient(120% 70% at 8% 0%, rgba(255, 255, 255, .45), transparent 55%);
+  mix-blend-mode: soft-light;
+}
+.hb-card-front::before { animation: card-glint .8s .12s cubic-bezier(.3, .1, .3, 1) both; }
+.bac-card-flipped .bac-card-face::before { animation: card-glint .8s .18s cubic-bezier(.3, .1, .3, 1) both; }
+/* The dealer's hole card catches the light again as it turns. */
+.hb-card.is-revealing .hb-card-front::before { animation: card-glint-2 .8s .1s cubic-bezier(.3, .1, .3, 1) both; }
+@keyframes card-glint {
+  from { background-position: 130% 0, 0 0; }
+  to { background-position: -40% 0, 0 0; }
+}
+@keyframes card-glint-2 {
+  from { background-position: 130% 0, 0 0; }
+  to { background-position: -40% 0, 0 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hb-card-front::before, .bac-card-flipped .bac-card-face::before, .hb-card.is-revealing .hb-card-front::before { animation: none; background-position: -40% 0, 0 0; }
+}
