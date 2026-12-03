@@ -11,6 +11,8 @@ import { T, n0, hours, money } from './format.js';
 import { info, note } from './tips.js';
 import { todaysGames } from './today.js';
 import { logo, pickTeam } from './logos.js';
+import { stampTicket } from './vfx.js';
+import { buzz } from './fx.js';
 
 const CHIPS = [10, 25, 50, 100];
 
@@ -128,6 +130,8 @@ export function slipView() {
       S.ui.boost = false;
       S.ui.here = { on: false, dollars: '' };
       changed('sheet');
+      buzz('tap');
+      stampTicket({ kind: 'placed', title: fresh.length === 1 ? fresh[0].label : title, line: `${T(stake)} · ${fmtAmerican(priceOf(fresh, boosted).dec)}` });
       toast(here ? `Bet placed. ${money(here)} stays in your pocket.` : 'Bet placed.', {
         label: 'Bet again',
         run: () => { S.ui.slip = again.slip; S.ui.stake = again.stake; S.ui.sheet = 'slip'; changed('sheet'); },

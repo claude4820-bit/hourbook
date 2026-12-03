@@ -8,7 +8,7 @@ import { startOfLocalWeek, localParts, DAY } from '../core/time.js';
 import { T, T1, signedT, hours, money, dayLabel, clock } from './format.js';
 import { series, chart, RANGES } from './chart.js';
 import { info, note } from './tips.js';
-import { flash } from './fx.js';
+import { flash, canBuzz, buzzOn, setBuzz, buzz } from './fx.js';
 import { winnerSide } from './today.js';
 
 /** What the house has kept so far, leaving out stakes on bets still in play. */
@@ -182,6 +182,9 @@ function settingsCard(me) {
     S.role !== 'host' ? h('div.toggle',
       h('div', h('div', 'Share Pocket with Ram'), h('div.dim', { style: { fontSize: '13px' } }, 'Off means only you see it.')),
       h(`button.sw${sharing ? '.on' : ''}`, { onclick: () => db().updateSettings({ sharing: !sharing }) })) : null,
+    canBuzz() ? h('div.toggle',
+      h('div', h('div', 'Vibration'), h('div.dim', { style: { fontSize: '13px' } }, 'A short buzz when a bet goes in or a win lands. Just on this phone.')),
+      h(`button.sw${buzzOn() ? '.on' : ''}`, { 'aria-label': 'Vibration', 'aria-pressed': String(buzzOn()), onclick: () => { setBuzz(!buzzOn()); buzz('tap'); changed('ui'); } })) : null,
     h('div.kv', h('span.k', 'Time zone'), h('span', me.tz)),
     h('button.btn.ghost', { style: { marginTop: '10px' }, onclick: () => db().signOut() }, db().kind === 'demo' ? 'Reset demo' : 'Sign out'));
 }

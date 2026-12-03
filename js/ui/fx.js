@@ -5,6 +5,19 @@ import { h } from './dom.js';
 
 export const reduced = () => !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
 
+// ---------- vibration: off unless turned on in Wallet settings, and only on this phone ----------
+
+const BUZZ_KEY = 'hourbook-haptics';
+/** This browser can vibrate (most Android phones; iPhones can't from a web page). */
+export const canBuzz = () => typeof globalThis.navigator?.vibrate === 'function';
+export function buzzOn() { try { return localStorage.getItem(BUZZ_KEY) === '1'; } catch { return false; } }
+export function setBuzz(on) { try { localStorage.setItem(BUZZ_KEY, on ? '1' : '0'); } catch { /* private mode */ } }
+/** A short buzz: 'tap' when a bet goes in, 'win' when money above the stake comes in. Never for a loss. */
+export function buzz(kind = 'tap') {
+  if (!buzzOn() || !canBuzz() || reduced()) return;
+  try { navigator.vibrate(kind === 'win' ? [16, 50, 26] : 12); } catch { /* not allowed right now */ }
+}
+
 /** '#rrggbb' to an rgba() string; anything else falls back to `fallback`. */
 export function hexA(hex, a, fallback = `rgba(120,130,150,${a})`) {
   const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));

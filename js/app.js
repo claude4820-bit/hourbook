@@ -18,7 +18,7 @@ import { signInPlace, signInError } from './ui/signin.js';
 import { casinoBusy, refreshPot } from './ui/casino.js';
 import { onPlay as winsOnPlay } from './ui/wins.js';
 import { onPlay as lobbyOnPlay } from './ui/lobby.js';
-import { ambient, startVfx, payFlight, markWin, forgetWin } from './ui/vfx.js';
+import { ambient, startVfx, payFlight, markWin, forgetWin, stampTicket, faceOff } from './ui/vfx.js';
 import { payRate, steady, START_BALANCE } from './core/wallet.js';
 import { startOfLocalDay, nextLocalMidnight, localDateKey, HOUR } from './core/time.js';
 import { T, T1, hours } from './ui/format.js';
@@ -121,6 +121,20 @@ function collectDuels() {
   }
 }
 
+// A 1v1 of mine just went live (the other player accepted): a short face-off before you play.
+const duelWas = new Map();
+function duelIntro() {
+  const first = !duelWas.size;
+  for (const d of S.duels) {
+    const was = duelWas.get(d.id);
+    duelWas.set(d.id, d.status);
+    const mine = d.by?.uid === S.uid || d.to?.uid === S.uid;
+    if (first || !mine || was !== 'open' || d.status !== 'live') continue;
+    const them = d.by?.uid === S.uid ? (d.to?.name || S.friend?.name || 'Ram') : (d.by?.name || 'Ram');
+    faceOff({ them, title: d.kind === 'prop' ? d.label : 'Clash Royale 1v1', line: `${T(d.stake)} each · ${T(d.stake * 2)} pot` });
+  }
+}
+
 // ---------- the "while you were away" note and first-run welcome ----------
 
 let awayDone = false;
@@ -180,6 +194,7 @@ function cheerWins() {
     if (b.status === 'won') {
       markWin();
       confetti();
+      stampTicket({ kind: 'won', title, line: `Paid ${T(b.payout)}` });
       toast(`Winner. ${title} paid ${T(b.payout)}.`, null, 4200, 'win');
     } else if (b.status === 'lost') {
       // Quiet and plain: no sound, no shake, no red.
@@ -379,7 +394,7 @@ const navState = () => { const { open, duelsWaiting } = navCounts(); return `${S
 
 function nav() {
   const { open, duelsWaiting } = navCounts();
-  return h('nav.bot', TABS.map(([k, label]) => h(`button${S.ui.tab === k ? '.on' : ''}`, { onclick: () => go(k) },
+  return h('nav.bot', TABS.map(([k, label]) => h(`button${S.ui.tab === k ? '.on' : ''}`, { 'data-tab': k, onclick: () => go(k) },
     icon(k),
     k === 'bets' && open ? h('span.badge', String(open)) : null,
     k === 'play' && duelsWaiting ? h('span.badge', String(duelsWaiting)) : null,
@@ -465,7 +480,7 @@ function render(keys) {
   maybeAway();
   maybeWelcome();
   if (maybeIntro()) keys.add('intro');
-  if (keys.has('duels') || keys.has('auth')) collectDuels();
+  if (keys.has('duels') || keys.has('auth')) { collectDuels(); duelIntro(); }
   if (keys.has('bets')) cheerWins();
   if (keys.has('ledger') || keys.has('me')) sharePeer();
 

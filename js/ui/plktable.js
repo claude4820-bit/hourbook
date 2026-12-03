@@ -652,6 +652,37 @@ function createBoardEngine(canvas, getSlotRects, isReducedMotion, onActiveCountC
   let activeBalls = [];
   let pegImpacts = new Map(); // "r:k" -> { t: 0..1, color }
   let slotWaves = [];         // { x, y, t, rgb, strength }
+  // Glow trails (looks only): every peg a ball touches stays lit a moment in the ball's colour,
+  // and a thin line of light joins them, so the path it took glows behind it and fades.
+  const LIT_MS = 1500;
+  let litTrails = [];          // { rgb, pts: [{ x, y, at }], done }
+  let pegLit = new Map();      // "r:k" -> { at, rgb }
+  const glowSprites = new Map();
+  function glowFor(rgb) {
+    if (glowSprites.has(rgb)) return glowSprites.get(rgb);
+    let c = null;
+    try {
+      c = document.createElement('canvas');
+      c.width = c.height = 48;
+      const g = c.getContext ? c.getContext('2d') : null;
+      if (g) {
+        const grd = g.createRadialGradient(24, 24, 0, 24, 24, 24);
+        grd.addColorStop(0, `rgba(${rgb}, 0.9)`);
+        grd.addColorStop(0.35, `rgba(${rgb}, 0.35)`);
+        grd.addColorStop(1, `rgba(${rgb}, 0)`);
+        g.fillStyle = grd;
+        g.fillRect(0, 0, 48, 48);
+      } else c = null;
+    } catch { c = null; }
+    glowSprites.set(rgb, c);
+    return c;
+  }
+  function markLit(ball, row, k, now) {
+    if (!ball.lit) return;
+    const { x, y } = pegPos(row, k);
+    ball.lit.pts.push({ x, y, at: now });
+    pegLit.set(`${row}:${k}`, { at: now, rgb: ball.lit.rgb });
+  }
   let nextBallId = 0;
   let rafId = null;
   let lastTs = 0;
@@ -807,6 +838,38 @@ function createBoardEngine(canvas, getSlotRects, isReducedMotion, onActiveCountC
       ctx.fill();
     }
 
+    // --- Glow trails under the pegs ---
+    const nowT = performance.now();
+    if (litTrails.length) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineCap = 'round';
+      for (const tr of litTrails) {
+        const sp = glowFor(tr.rgb);
+        for (let i = 0; i < tr.pts.length; i++) {
+          const p = tr.pts[i];
+          const f = 1 - (nowT - p.at) / LIT_MS;
+          if (f <= 0) continue;
+          const a = f * f;
+          if (i > 0) {
+            const q = tr.pts[i - 1];
+            ctx.beginPath();
+            ctx.moveTo(q.x, q.y);
+            ctx.lineTo(p.x, p.y);
+            ctx.strokeStyle = `rgba(${tr.rgb}, ${(0.3 * a).toFixed(3)})`;
+            ctx.lineWidth = 1.2 + 1.4 * a;
+            ctx.stroke();
+          }
+          if (sp) {
+            const g = pegR * (3 + 2.4 * a);
+            ctx.globalAlpha = 0.75 * a;
+            ctx.drawImage(sp, p.x - g, p.y - g, g * 2, g * 2);
+            ctx.globalAlpha = 1;
+          }
+        }
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    }
+
     // --- 12 Rows of Pegs ---
     for (let r = 0; r < ROWS; r++) {
       const count = r + 3;
@@ -843,6 +906,18 @@ function createBoardEngine(canvas, getSlotRects, isReducedMotion, onActiveCountC
           ctx.fillStyle = '#cfdcf0';
         }
         ctx.fill();
+
+        // A peg a ball touched keeps a tint of its colour while the trail fades
+        const lp = imp ? null : pegLit.get(key);
+        if (lp) {
+          const f = 1 - (nowT - lp.at) / LIT_MS;
+          if (f > 0) {
+            ctx.beginPath();
+            ctx.arc(x, y, pegR, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(${lp.rgb}, ${(0.7 * f * f).toFixed(3)})`;
+            ctx.fill();
+          }
+        }
 
         // Specular pinpoint on peg
         ctx.beginPath();
@@ -905,6 +980,12 @@ function createBoardEngine(canvas, getSlotRects, isReducedMotion, onActiveCountC
       if (imp.t >= 1) pegImpacts.delete(key);
     }
 
+    // Let glow trails fade out
+    for (const [key, lp] of pegLit.entries()) {
+      if (now - lp.at >= LIT_MS) pegLit.delete(key);
+    }
+    litTrails = litTrails.filter((tr) => !tr.done || tr.pts.some((p) => now - p.at < LIT_MS));
+
     // Advance slot shockwaves
     for (let i = slotWaves.length - 1; i >= 0; i--) {
       slotWaves[i].t += dt / 0.48;
@@ -953,6 +1034,10 @@ function createBoardEngine(canvas, getSlotRects, isReducedMotion, onActiveCountC
           b.y = lastWp.y;
           activeBalls.splice(i, 1);
           finished.push(b);
+          if (b.lit) {
+            b.lit.pts.push({ x: lastWp.x, y: lastWp.y, at: now });
+            b.lit.done = true;
+          }
           continue;
         }
 
@@ -965,11 +1050,13 @@ function createBoardEngine(canvas, getSlotRects, isReducedMotion, onActiveCountC
           // Trigger peg impact on every newly reached peg
           for (let h = b.lastHop + 1; h <= hop; h++) {
             triggerPegImpact(h, b.pegCols[h], b.theme.trail);
+            markLit(b, h, b.pegCols[h], now);
           }
           b.lastHop = hop;
         } else if (!b.hitFirstPeg) {
           b.hitFirstPeg = true;
           triggerPegImpact(0, b.pegCols[0], b.theme.trail);
+          markLit(b, 0, b.pegCols[0], now);
         }
 
         const hopStart = b.hopCum[hop];
@@ -1006,7 +1093,7 @@ function createBoardEngine(canvas, getSlotRects, isReducedMotion, onActiveCountC
       }
     }
 
-    if (activeBalls.length > 0 || pegImpacts.size > 0 || slotWaves.length > 0) {
+    if (activeBalls.length > 0 || pegImpacts.size > 0 || slotWaves.length > 0 || litTrails.length > 0) {
       rafId = requestAnimationFrame(stepAnimation);
     } else {
       lastTs = 0;
@@ -1094,8 +1181,10 @@ function createBoardEngine(canvas, getSlotRects, isReducedMotion, onActiveCountC
         x: waypoints[0].x,
         y: 8,
         trail: [],
+        lit: reduced ? null : { rgb: theme.trail, pts: [], done: false },
         resolve,
       };
+      if (ball.lit) litTrails.push(ball.lit);
 
       activeBalls.push(ball);
       onActiveCountChange(activeBalls.length);
@@ -1112,6 +1201,8 @@ function createBoardEngine(canvas, getSlotRects, isReducedMotion, onActiveCountC
     activeBalls = [];
     pegImpacts.clear();
     slotWaves = [];
+    litTrails = [];
+    pegLit.clear();
     lastTs = 0;
     onActiveCountChange(0);
     for (const b of cancelled) {
@@ -1128,6 +1219,8 @@ function createBoardEngine(canvas, getSlotRects, isReducedMotion, onActiveCountC
     activeBalls = [];
     pegImpacts.clear();
     slotWaves = [];
+    litTrails = [];
+    pegLit.clear();
   }
 
   return {

@@ -5,7 +5,7 @@
 // app tells payFlight how much the header balance went up, and the header keeps its own number.
 // Reduced motion turns every piece of it off.
 import { h } from './dom.js';
-import { reduced } from './fx.js';
+import { reduced, buzz } from './fx.js';
 
 // ---------- where the finger last came down ----------
 
@@ -126,7 +126,7 @@ const pill = () => document.querySelector('.top .bal');
 // Only then does money coming in fly; a push or part of a stake coming back never does.
 let wonAt = 0;
 /** A game or bet just paid more than was staked. */
-export function markWin(now = Date.now()) { wonAt = now; }
+export function markWin(now = Date.now()) { wonAt = now; buzz('win'); }
 /** The balance was checked and nothing came in with that win (it was already showing), so let it go. */
 export function forgetWin() { wonAt = 0; }
 
@@ -216,4 +216,97 @@ export function growFrom(el) {
     el.style.transformOrigin = `${Math.round(t.x - r.left)}px ${Math.round(t.y - r.top)}px`;
   });
   return el;
+}
+
+// ---------- the ticket stamp: a bet placed, a bet that won ----------
+
+const navTab = (tab) => document.querySelector(`nav.bot [data-tab="${tab}"]`);
+
+/**
+ * A small glass ticket rises in the middle of the screen, a stamp lands on it, and then it
+ * either slides down into My Bets (a bet just placed) or fades where it is (a bet that won).
+ * Losses and refunds get no ticket: their calm toast already says it. title and line are short
+ * texts the app already shows. Taps go straight through it. Returns false when nothing plays.
+ */
+export function stampTicket({ kind = 'placed', title = '', line = '' } = {}) {
+  if (reduced() || !globalThis.document?.body) return false;
+  const won = kind === 'won';
+  const stamp = h('span.tstamp', won ? 'Won' : 'Placed');
+  const ink = h('span.tink');
+  const card = h(`div.ticket${won ? '.won' : ''}`, { 'aria-hidden': 'true' },
+    h('div.tt', title), h('div.tl.num', line), h('div.tperf'), ink, stamp);
+  if (typeof card.animate !== 'function') return false;
+  document.body.append(card);
+  const ease = 'cubic-bezier(.2, .9, .3, 1)';
+  card.animate([
+    { transform: 'perspective(600px) translateY(26px) scale(.86) rotateX(28deg)', opacity: 0 },
+    { transform: 'perspective(600px) translateY(0) scale(1) rotateX(0)', opacity: 1 },
+  ], { duration: 280, easing: ease, fill: 'both' });
+  stamp.animate([
+    { transform: 'rotate(-13deg) scale(2.3)', opacity: 0 },
+    { transform: 'rotate(-9deg) scale(.9)', opacity: 1, offset: 0.72 },
+    { transform: 'rotate(-9deg) scale(1)', opacity: 1 },
+  ], { duration: 300, delay: 240, easing: 'cubic-bezier(.3, .1, .5, 1)', fill: 'both' });
+  ink.animate([
+    { transform: 'scale(.4)', opacity: 0 },
+    { transform: 'scale(.6)', opacity: 0.9, offset: 0.1 },
+    { transform: 'scale(1.7)', opacity: 0 },
+  ], { duration: 520, delay: 450, easing: 'ease-out', fill: 'both' });
+  // The thump of the stamp landing.
+  card.animate([
+    { transform: 'translateY(0) scale(1)' },
+    { transform: 'translateY(3px) scale(.985)', offset: 0.35 },
+    { transform: 'translateY(0) scale(1)' },
+  ], { duration: 200, delay: 460, easing: 'ease-out', composite: 'add' });
+
+  const to = won ? null : navTab('bets')?.getBoundingClientRect?.();
+  const r = card.getBoundingClientRect();
+  const out = to?.width
+    ? [
+      { transform: 'translate(0, 0) scale(1)', opacity: 1 },
+      { transform: `translate(${(to.left + to.width / 2 - (r.left + r.width / 2)).toFixed(1)}px, ${(to.top + to.height / 2 - (r.top + r.height / 2)).toFixed(1)}px) scale(.14)`, opacity: 0.2 },
+    ]
+    : [{ transform: 'translateY(0)', opacity: 1 }, { transform: 'translateY(-14px)', opacity: 0 }];
+  const leave = card.animate(out, { duration: to?.width ? 420 : 380, delay: won ? 1350 : 1050, easing: 'cubic-bezier(.5, 0, .7, .4)', fill: 'forwards' });
+  const done = () => {
+    card.remove();
+    const btn = to?.width ? navTab('bets') : null;
+    if (btn) { btn.classList.add('got'); setTimeout(() => btn.classList.remove('got'), 520); }
+  };
+  leave.onfinish = done;
+  leave.oncancel = () => card.remove();
+  setTimeout(() => card.isConnected && card.remove(), 3000); // a hidden page may never finish it
+  return true;
+}
+
+// ---------- 1v1 face-off: the two players slide in, VS lands between them ----------
+
+/**
+ * Plays once when a 1v1 goes live. them is the other player's name, title what's being played,
+ * line the stakes as the app already shows them. Taps go through it. Returns false when nothing plays.
+ */
+export function faceOff({ them = 'Ram', title = '', line = '' } = {}) {
+  if (reduced() || !globalThis.document?.body) return false;
+  const side = (cls, name) => h(`div.fo-side.${cls}`, h('span.fo-av', (name || '?').trim().charAt(0).toUpperCase()), h('span.fo-name', name));
+  const me = side('me', 'You'), op = side('them', them);
+  const vs = h('div.fo-vs', 'VS');
+  const flashEl = h('div.fo-flash');
+  const slash = h('div.fo-slash');
+  const info = h('div.fo-info', h('div.fo-title', title), h('div.fo-line.num', line));
+  const wrap = h('div.faceoff', { 'aria-hidden': 'true' }, h('div.fo-scrim'), slash, h('div.fo-row', me, vs, op), flashEl, info);
+  if (typeof wrap.animate !== 'function') return false;
+  document.body.append(wrap);
+  const spring = 'cubic-bezier(.2, 1.3, .4, 1)';
+  wrap.firstChild.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, fill: 'both' });
+  me.animate([{ transform: 'translateX(-70vw) skewX(-12deg)', opacity: 0 }, { transform: 'translateX(0) skewX(0)', opacity: 1 }], { duration: 420, delay: 60, easing: spring, fill: 'both' });
+  op.animate([{ transform: 'translateX(70vw) skewX(12deg)', opacity: 0 }, { transform: 'translateX(0) skewX(0)', opacity: 1 }], { duration: 420, delay: 60, easing: spring, fill: 'both' });
+  slash.animate([{ transform: 'translateX(-120%) rotate(-18deg)', opacity: 0 }, { transform: 'translateX(0) rotate(-18deg)', opacity: 0.9, offset: 0.5 }, { transform: 'translateX(120%) rotate(-18deg)', opacity: 0 }], { duration: 520, delay: 300, easing: 'ease-in-out', fill: 'both' });
+  vs.animate([{ transform: 'scale(2.6) rotate(-8deg)', opacity: 0 }, { transform: 'scale(.92) rotate(0)', opacity: 1, offset: 0.7 }, { transform: 'scale(1)', opacity: 1 }], { duration: 320, delay: 380, easing: 'cubic-bezier(.3, .1, .5, 1)', fill: 'both' });
+  flashEl.animate([{ transform: 'scale(.3)', opacity: 0 }, { transform: 'scale(1)', opacity: 0.85, offset: 0.15 }, { transform: 'scale(2.2)', opacity: 0 }], { duration: 600, delay: 600, easing: 'ease-out', fill: 'both' });
+  info.animate([{ transform: 'translateY(12px)', opacity: 0 }, { transform: 'translateY(0)', opacity: 1 }], { duration: 300, delay: 720, easing: 'ease-out', fill: 'both' });
+  const leave = wrap.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 320, delay: 1900, easing: 'ease-in', fill: 'forwards' });
+  leave.onfinish = () => wrap.remove();
+  leave.oncancel = () => wrap.remove();
+  setTimeout(() => wrap.isConnected && wrap.remove(), 3200);
+  return true;
 }

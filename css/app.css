@@ -859,3 +859,52 @@ button.ai:active { transform: scale(.985); }
 @media (prefers-reduced-motion: reduce) {
   .hb-card-front::before, .bac-card-flipped .bac-card-face::before, .hb-card.is-revealing .hb-card-front::before { animation: none; background-position: -40% 0, 0 0; }
 }
+
+/* ---------- Ticket stamp: a bet placed slides into My Bets; a bet that won gets its stamp ---------- */
+.ticket { position: fixed; left: 50%; top: 40%; width: 232px; margin: 0 0 0 -116px; padding: 14px 16px 16px; z-index: 69; pointer-events: none;
+  border-radius: 14px; background: linear-gradient(160deg, rgba(34, 44, 62, .94), rgba(14, 19, 28, .96));
+  border: 1px solid rgba(0, 229, 255, .32); box-shadow: 0 18px 40px rgba(0, 0, 0, .55), 0 0 0 1px rgba(255, 255, 255, .04) inset, 0 0 26px rgba(0, 229, 255, .14);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); will-change: transform, opacity; overflow: hidden; }
+.ticket .tt { font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 4px; }
+.ticket .tl { color: var(--tx2); font-size: 13px; margin-top: 3px; }
+.ticket .tperf { margin: 12px -16px 0; border-top: 1.5px dashed rgba(255, 255, 255, .14); }
+.ticket .tperf::before, .ticket .tperf::after { content: ""; position: absolute; width: 14px; height: 14px; border-radius: 50%; background: var(--bg); margin-top: -8px; }
+.ticket .tperf::before { left: -7px; } .ticket .tperf::after { right: -7px; }
+.ticket .tstamp { position: absolute; right: 14px; bottom: 9px; padding: 3px 10px; border: 2.5px solid var(--cyan); border-radius: 7px; color: var(--cyan);
+  font: 800 15px/1.1 var(--mono); letter-spacing: .14em; text-transform: uppercase; transform: rotate(-9deg); opacity: 0;
+  text-shadow: 0 0 10px rgba(0, 229, 255, .55); box-shadow: 0 0 12px rgba(0, 229, 255, .3), inset 0 0 8px rgba(0, 229, 255, .18); }
+.ticket .tink { position: absolute; right: 30px; bottom: 6px; width: 70px; height: 70px; margin: -10px -10px 0 0; border-radius: 50%; opacity: 0;
+  background: radial-gradient(circle, rgba(0, 229, 255, .45), rgba(0, 229, 255, 0) 68%); }
+.ticket.won { border-color: rgba(184, 255, 44, .45); box-shadow: 0 18px 40px rgba(0, 0, 0, .55), 0 0 30px rgba(184, 255, 44, .2); }
+.ticket.won .tl { color: var(--volt); }
+.ticket.won .tstamp { border-color: var(--volt); color: var(--volt); text-shadow: 0 0 12px rgba(184, 255, 44, .7); box-shadow: 0 0 14px rgba(184, 255, 44, .4), inset 0 0 8px rgba(184, 255, 44, .2); }
+.ticket.won .tink { background: radial-gradient(circle, rgba(184, 255, 44, .5), rgba(184, 255, 44, 0) 68%); }
+nav.bot button.got { animation: nav-got .5s cubic-bezier(.3, 1.6, .5, 1); }
+nav.bot button.got svg { filter: drop-shadow(0 0 6px var(--cyan)); }
+@keyframes nav-got { 40% { transform: translateY(-4px) scale(1.12); } }
+@media (prefers-reduced-motion: reduce) {
+  .ticket { display: none !important; }
+  nav.bot button.got { animation: none; }
+}
+
+/* ---------- 1v1 face-off: You and the other player slide in, VS lands between them ---------- */
+.faceoff { position: fixed; inset: 0; z-index: 70; pointer-events: none; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; }
+.faceoff .fo-scrim { position: absolute; inset: 0; background: radial-gradient(120% 70% at 50% 46%, rgba(7, 9, 13, .8), rgba(7, 9, 13, .94)); }
+.faceoff .fo-row { position: relative; display: flex; align-items: center; justify-content: center; gap: 18px; width: 100%; max-width: 420px; padding: 0 18px; }
+.faceoff .fo-side { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; will-change: transform, opacity; }
+.faceoff .fo-av { width: 78px; height: 78px; border-radius: 50%; display: grid; place-items: center; font: 900 34px/1 var(--mono);
+  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, .22), rgba(255, 255, 255, .02) 60%), var(--glass2); border: 2px solid currentColor; }
+.faceoff .me { color: var(--volt); } .faceoff .them { color: var(--cyan); }
+.faceoff .me .fo-av { box-shadow: 0 0 28px rgba(184, 255, 44, .45), inset 0 0 18px rgba(184, 255, 44, .2); }
+.faceoff .them .fo-av { box-shadow: 0 0 28px rgba(0, 229, 255, .45), inset 0 0 18px rgba(0, 229, 255, .2); }
+.faceoff .fo-name { color: var(--tx); font-weight: 800; font-size: 15px; letter-spacing: .02em; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.faceoff .fo-vs { font: 900 40px/1 var(--mono); letter-spacing: .02em; color: #fff; opacity: 0;
+  text-shadow: 0 0 18px rgba(255, 255, 255, .6), -3px 0 0 rgba(184, 255, 44, .7), 3px 0 0 rgba(0, 229, 255, .7); }
+.faceoff .fo-flash { position: absolute; left: 50%; top: 50%; width: 220px; height: 220px; margin: -110px 0 0 -110px; border-radius: 50%; opacity: 0;
+  background: radial-gradient(circle, rgba(255, 255, 255, .55), rgba(184, 255, 44, .18) 40%, rgba(0, 229, 255, 0) 70%); }
+.faceoff .fo-slash { position: absolute; left: -10%; right: -10%; top: 50%; height: 3px; margin-top: -1px; opacity: 0;
+  background: linear-gradient(90deg, transparent, var(--volt) 30%, #fff 50%, var(--cyan) 70%, transparent); box-shadow: 0 0 18px rgba(255, 255, 255, .5); }
+.faceoff .fo-info { position: relative; margin-top: 26px; text-align: center; opacity: 0; }
+.faceoff .fo-title { font-weight: 800; font-size: 17px; }
+.faceoff .fo-line { color: var(--tx2); font-size: 13px; margin-top: 4px; }
+@media (prefers-reduced-motion: reduce) { .faceoff { display: none !important; } }
