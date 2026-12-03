@@ -406,9 +406,11 @@ function render(keys) {
 
   if (only('toast')) { mount(shell.toasts, toastsView()); return; }
   if (only('intro')) return;
+  // A casino table needs nothing from game scores or the clock, so those leave it alone and a tap is never lost to a redraw.
+  const atTable = S.ui.tab === 'play' && (S.ui.game || 'plinko') !== 'plinko' && !keys.has('all') && only('games', 'clock');
   if (!only('sheet', 'toast', 'tips', 'intro')) {
     mount(shell.top, header());
-    mount(shell.main, mainView());
+    if (!atTable) mount(shell.main, mainView());
     mount(shell.nav, nav());
     syncNav(shell.nav, shell.main);
   } else if (keys.has('tips')) {
