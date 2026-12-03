@@ -14,7 +14,9 @@ import { peerPayload } from './ui/days.js';
 import { syncNav, sheetDrag } from './ui/motion.js';
 import { startUpdates } from './ui/update.js';
 import { startPicks } from './data/picks.js';
-import { payRate, steady } from './core/wallet.js';
+import { signInPlace, signInError } from './ui/signin.js';
+import { casinoBusy, refreshPot } from './ui/casino.js';
+import { payRate, steady, START_BALANCE } from './core/wallet.js';
 import { startOfLocalDay, nextLocalMidnight, localDateKey, HOUR } from './core/time.js';
 import { T, T1, hours } from './ui/format.js';
 
@@ -57,7 +59,7 @@ async function boot() {
 function isBusy() {
   const a = document.activeElement;
   const typing = !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
-  return !!(S.ui.sheet || S.ui.slip.length || S.hidden || S.ui.intro || typing);
+  return !!(S.ui.sheet || S.ui.slip.length || S.hidden || S.ui.intro || typing || casinoBusy());
 }
 
 // ---------- watching games, Free 5, duels ----------
@@ -131,7 +133,7 @@ function welcomeView() {
     h('div.grab'),
     h('h3', 'Welcome to Hourbook'),
     rows.map(([k, v]) => h('div', { style: { padding: '8px 0', borderTop: '1px solid var(--line)' } }, h('b', k), h('div.muted', { style: { fontSize: '14px' } }, v))),
-    h('div.muted', { style: { fontSize: '14px', margin: '10px 0 14px' } }, `You start with ${T(360)}. That's ${hours(360)} of pay.`),
+    h('div.muted', { style: { fontSize: '14px', margin: '10px 0 14px' } }, `You start with ${T(START_BALANCE)}. That's ${hours(START_BALANCE)} of pay.`),
     h('button.btn', { onclick: close }, 'Let\'s go'));
 }
 
@@ -270,16 +272,25 @@ function gate() {
       S.error ? h('p.dim', { style: { fontSize: '13px' } }, S.error) : null,
       h('button.btn', { onclick: () => location.reload() }, 'Try again'));
   }
+  const place = signInPlace(navigator.userAgent, navigator.standalone === true);
+  const link = location.origin + location.pathname;
   return h('div.gate', brand,
     h('p', 'Bet the clock. Your pay comes in T, earned by the hour, and every game on today\'s board is fair game.'),
+    place ? h('p.dim', { style: { fontSize: '14px' } },
+      place === 'home'
+        ? 'Google sign-in can\'t open from a home-screen icon. Open this link in Safari and sign in there:'
+        : 'Google sign-in can\'t open inside another app. Open this link in Safari or Chrome and sign in there:',
+      h('br'), h('b', link)) : null,
+    place ? h('button.btn.ghost', {
+      onclick: () => navigator.clipboard?.writeText(link).then(() => toast('Link copied. Paste it into Safari or Chrome.'), () => toast(link)),
+    }, 'Copy link') : null,
     h('button.btn', {
       onclick: (e) => {
         e.currentTarget.disabled = true;
         db().signIn().catch((err) => {
           console.warn(err);
-          toast(err?.code === 'auth/unauthorized-domain' ? 'Sign-in isn\'t allowed on this web address yet.' : 'Sign-in didn\'t finish. Try again.');
-          changed('auth');
-        });
+          toast(signInError(err?.code));
+        }).finally(() => changed('auth'));
       },
     }, 'Sign in with Google'));
 }
@@ -398,9 +409,13 @@ function render(keys) {
 
   if (only('toast')) { mount(shell.toasts, toastsView()); return; }
   if (only('intro')) return;
+  // Play shows nothing from game scores, the clock or the AI calls, so those leave it alone and a tap is never lost to a redraw.
+  // The shared jackpot is updated in place for the same reason.
+  const atTable = S.ui.tab === 'play' && !keys.has('all') && only('games', 'clock', 'jackpot', 'picks');
+  if (keys.has('jackpot')) refreshPot();
   if (!only('sheet', 'toast', 'tips', 'intro')) {
     mount(shell.top, header());
-    mount(shell.main, mainView());
+    if (!atTable) mount(shell.main, mainView());
     mount(shell.nav, nav());
     syncNav(shell.nav, shell.main);
   } else if (keys.has('tips')) {

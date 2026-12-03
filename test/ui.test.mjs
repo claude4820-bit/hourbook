@@ -133,9 +133,67 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   assert.equal($('button.sndb').textContent, 'Sound on');
   await click($('button.sndb'));
   assert.equal($('button.sndb').textContent, 'Sound off');
-  await click(byText('button.btn', 'Drop'));
+  const drop = byText('button.btn', 'Drop');
+  (await import('../js/ui/state.js')).changed('clock'); await sleep(50);
+  assert.equal(byText('button.btn', 'Drop'), drop, 'the clock leaves Plinko alone');
+  await click(drop);
   await sleep(2600);
   assert.ok(S.ledger.some((e) => e.kind === 'plinko'), 'plinko result saved');
+
+  // Blackjack: deal a hand and stand until it ends.
+  await click(byText('.tabs button', 'Blackjack'));
+  await click(byText('button.btn', 'Deal'));
+  await sleep(200);
+  for (let i = 0; i < 6 && byText('button', 'Stand'); i++) { await click(byText('button', 'Stand')); await sleep(200); }
+  assert.ok($$('.pcard').length >= 4, 'cards on the table');
+  assert.ok(S.ledger.some((e) => e.kind === 'casino' && e.game === 'bj' && e.rounds === 1), 'hand recorded');
+  assert.equal(S.me.stats.bjRounds, 1);
+
+  // Roulette: put chips on 17 and on red, then spin.
+  await click(byText('.tabs button', 'Roulette'));
+  await click($('button.rc[data-n="17"]'));
+  await click(byText('button.ro', 'Red'));
+  await click(byText('button.btn', 'Spin'));
+  await sleep(200);
+  assert.ok($('.rlast .rp'), 'last result shown');
+  assert.ok(S.ledger.some((e) => e.kind === 'casino' && e.game === 'roulette' && e.rounds === 1), 'spin recorded');
+  assert.equal(S.me.stats.rouletteRounds, 1);
+  const cell = $('button.rc[data-n="17"]');
+  (await import('../js/ui/state.js')).changed('games'); await sleep(50);
+  assert.equal($('button.rc[data-n="17"]'), cell, 'score updates leave the table alone');
+
+  // Baccarat: bet Banker and Dragon 7, then deal.
+  await click(byText('.tabs button', 'Baccarat'));
+  await click($('button.bspot[data-spot="banker"]'));
+  await click($('button.bspot[data-spot="dragon"]'));
+  await click(byText('button.btn', 'Deal'));
+  await sleep(200);
+  assert.ok($$('.pcard').length >= 4, 'baccarat cards shown');
+  assert.ok(S.ledger.some((e) => e.kind === 'casino' && e.game === 'baccarat' && e.rounds === 1), 'baccarat hand recorded');
+  assert.equal(S.me.stats.baccaratRounds, 1);
+
+  // Slots: one spin on each machine, and Vault Rush adds to the shared jackpot.
+  await click(byText('.tabs button', 'Slots'));
+  assert.ok($('.reels.r3'), 'Fruit Stand reels');
+  assert.ok($('.paytable table'), 'paytable shown');
+  for (const name of ['Fruit Stand', 'Coral Coast', 'Comet Dial', 'Vault Rush']) {
+    await click(byText('.slotm .tabs button', name));
+    await click(byText('button.btn', 'Spin'));
+    await sleep(200);
+  }
+  assert.ok($('.reels.r3'), 'Vault Rush reels');
+  assert.ok($('[data-pot]'), 'jackpot shown');
+  for (const g of ['fruit', 'coral', 'comet', 'vault']) {
+    assert.equal(S.me.stats[`${g}Rounds`], 1, `${g} spin counted`);
+    assert.ok(S.ledger.some((e) => e.kind === 'casino' && e.game === g), `${g} spin recorded`);
+  }
+  assert.ok(S.jackpot.pot >= 250, 'the pot holds at least its seed');
+  const potEl = $('[data-pot]');
+  S.jackpot = { ...S.jackpot, pot: 999.5 };
+  (await import('../js/ui/state.js')).changed('jackpot');
+  await sleep(60);
+  assert.equal($('[data-pot]'), potEl, 'the jackpot updates without redrawing the table');
+  assert.equal(potEl.textContent, '999.5 T');
 
   // 1v1: send a Clash Royale challenge.
   const send = byText('button.btn', 'Challenge');

@@ -86,6 +86,7 @@ export function startPicks(S, changed, { fetchFn = globalThis.fetch, url = PICKS
   if (typeof fetchFn !== 'function') return null;
   S.picks = S.picks || new Map();
   let busy = false;
+  let last = '';
   async function load() {
     if (busy) return;
     busy = true;
@@ -94,8 +95,15 @@ export function startPicks(S, changed, { fetchFn = globalThis.fetch, url = PICKS
     try {
       const r = await fetchFn(url, ctl ? { signal: ctl.signal } : undefined);
       if (!r?.ok) return;
-      const next = readPicks(await r.json());
-      if (next) { S.picks = next; changed('picks'); }
+      const raw = await r.json();
+      const next = readPicks(raw);
+      if (!next) return;
+      // Redraw only when the calls actually changed, so a refresh never interrupts anything.
+      const sig = JSON.stringify(raw);
+      if (sig === last) return;
+      last = sig;
+      S.picks = next;
+      changed('picks');
     } catch { /* offline, blocked, or not published yet: show nothing new */ } finally {
       clearTimeout(t);
       busy = false;

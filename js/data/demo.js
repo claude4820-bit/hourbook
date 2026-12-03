@@ -1,10 +1,11 @@
 // Demo store: everything in this browser, with made-up games that start and
 // finish within minutes, and a stand-in Ram who accepts duels. Same interface
 // as firebase.js, so every screen can be tried before any account exists.
-import { newWallet, applyDelta } from '../core/wallet.js';
+import { newWallet, applyDelta, START_BALANCE } from '../core/wallet.js';
 import { settleBet } from '../core/settle.js';
 import { localDateKey, HOUR } from '../core/time.js';
 import { noVig } from '../core/odds.js';
+import { JACKPOT } from '../core/slots.js';
 
 const KEY = 'hourbook-demo-v2';
 const RAM = { uid: 'ram', name: 'Ram' };
@@ -78,7 +79,7 @@ function finish(g, r) {
 function history(now, created, tz, seed) {
   const r = rnd(seed);
   let w = newWallet(created);
-  const ledger = [{ ts: created, kind: 'start', delta: 360, b: 360 }];
+  const ledger = [{ ts: created, kind: 'start', delta: START_BALANCE, b: START_BALANCE }];
   const bets = [];
   const events = [];
   for (let t = created + 5 * HOUR; t < now - 5 * HOUR; t += (3 + r() * 9) * HOUR) {
@@ -221,6 +222,32 @@ export function createDemoStore() {
       st.plinkoStaked = (st.plinkoStaked || 0) + stake; st.plinkoReturned = (st.plinkoReturned || 0) + payout; st.drops = (st.drops || 0) + 1;
       save(); publish(['me', 'ledger']);
     }),
+    casino: (game, { stake = 0, payout = 0, round = false }) => later(() => {
+      credit(payout - stake, 'casino', { game, rounds: round ? 1 : 0 });
+      const st = data.me.stats;
+      st.casinoStaked = (st.casinoStaked || 0) + stake; st.casinoReturned = (st.casinoReturned || 0) + payout;
+      if (round) st[`${game}Rounds`] = (st[`${game}Rounds`] || 0) + 1;
+      save(); publish(['me', 'ledger']);
+    }),
+    vault: ({ stake, payout, contribution, share, hit }) => later(() => {
+      const j = data.jackpot || (data.jackpot = { pot: JACKPOT.seed, seed: JACKPOT.seed });
+      const pot = j.pot + contribution;
+      const won = hit ? Math.round(pot * share * 100) / 100 : 0;
+      credit(payout + won - stake, 'casino', { game: 'vault', rounds: 1 });
+      const st = data.me.stats;
+      st.casinoStaked = (st.casinoStaked || 0) + stake; st.casinoReturned = (st.casinoReturned || 0) + payout + won;
+      st.vaultRounds = (st.vaultRounds || 0) + 1;
+      if (won) { st.jackpots = (st.jackpots || 0) + 1; j.lastWin = { uid: ME, name: 'You', amount: won, ts: Date.now() }; }
+      j.pot = Math.round(Math.max(j.seed, pot - won) * 100) / 100;
+      S.jackpot = { ...j };
+      save(); publish(['me', 'ledger', 'jackpot']);
+      return won;
+    }),
+    watchJackpot() {
+      if (S.jackpot) return;
+      if (!data.jackpot) data.jackpot = { pot: JACKPOT.seed, seed: JACKPOT.seed };
+      S.jackpot = { ...data.jackpot }; changed('jackpot');
+    },
     createDuel: ({ stake, kind, label }) => later(() => {
       credit(-stake, 'duel');
       data.duels.unshift({ id: `d${Date.now()}`, kind, label, stake, by: { uid: ME, name: 'You' }, status: 'open', claims: {}, paid: {}, createdAt: Date.now() });

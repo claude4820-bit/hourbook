@@ -1,20 +1,21 @@
 // Firebase-backed store: Google sign-in + Firestore. Same interface as demo.js.
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {
-  getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut as fbSignOut,
+  getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut as fbSignOut,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {
   initializeFirestore, persistentLocalCache, doc, collection, getDoc, setDoc, updateDoc, onSnapshot,
   query, where, orderBy, limit, runTransaction, increment,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { newWallet, applyDelta } from '../core/wallet.js';
+import { newWallet, applyDelta, START_BALANCE } from '../core/wallet.js';
 import { localDateKey, DAY } from '../core/time.js';
+import { JACKPOT } from '../core/slots.js';
 
 export function createFirebaseStore(config) {
   const app = initializeApp(config);
   const auth = getAuth(app);
   const db = initializeFirestore(app, { localCache: persistentLocalCache() });
-  let S, changed, uid = null, unsubs = [], hostUnsubs = [];
+  let S, changed, uid = null, unsubs = [], hostUnsubs = [], jackpotUnsub = null;
   let queue = Promise.resolve();
   const serial = (fn) => (queue = queue.then(fn, fn));
 
@@ -42,7 +43,7 @@ export function createFirebaseStore(config) {
         name: (user.displayName || email).split(' ')[0], email, role, tz: tz(), createdAt: now, lastSeen: now,
         wallet: newWallet(now), stats: {}, settings: { wage: 15, sharing: false, pin: null },
       });
-      await setDoc(doc(collection(ref, 'ledger')), { ts: now, kind: 'start', delta: 360, b: 360 });
+      await setDoc(doc(collection(ref, 'ledger')), { ts: now, kind: 'start', delta: START_BALANCE, b: START_BALANCE });
     } else {
       const d = snap.data();
       const patch = { lastSeen: now, role };
@@ -119,11 +120,12 @@ export function createFirebaseStore(config) {
     },
     async signIn() {
       const p = new GoogleAuthProvider();
+      // Popup only: the redirect way breaks on iPhones, because Safari keeps the sign-in page's
+      // storage apart from this site's and shows "missing initial state".
       try { await signInWithPopup(auth, p); } catch (e) {
         const code = e.code || '';
         if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return;
-        if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') await signInWithRedirect(auth, p);
-        else throw e;
+        throw e;
       }
     },
     signOut: () => fbSignOut(auth),
@@ -167,6 +169,57 @@ export function createFirebaseStore(config) {
           { ts: now, kind: 'plinko', delta: increment(payout - stake), drops: increment(1), b: w.b }, { merge: true });
       });
     }),
+
+    // Casino tables and slots: stake leaves the wallet now, payout comes back now.
+    // A blackjack hand takes its bet on the deal, doubles and splits when made, and pays at the end.
+    casino: (game, { stake = 0, payout = 0, round = false }) => serial(async () => {
+      const now = Date.now();
+      await runTransaction(db, async (tx) => {
+        const u = (await tx.get(userRef())).data();
+        const w = applyDelta(u.wallet, payout - stake, now, u.tz);
+        const patch = { wallet: w, 'stats.casinoStaked': increment(stake), 'stats.casinoReturned': increment(payout) };
+        if (round) patch[`stats.${game}Rounds`] = increment(1);
+        tx.update(userRef(), patch);
+        tx.set(doc(db, 'users', uid, 'ledger', `c-${game}-${Math.floor(now / 60000)}`),
+          { ts: now, kind: 'casino', game, delta: increment(payout - stake), rounds: increment(round ? 1 : 0), b: w.b }, { merge: true });
+      });
+    }),
+
+    // Vault Rush: the spin, its 3% into the shared jackpot and any jackpot win settle together.
+    // Returns the jackpot amount won (0 on most spins).
+    vault: ({ stake, payout, contribution, share, hit }) => serial(async () => {
+      const now = Date.now();
+      let won = 0;
+      await runTransaction(db, async (tx) => {
+        const jref = doc(db, 'jackpot', 'pot');
+        const j = (await tx.get(jref)).data() || {};
+        const u = (await tx.get(userRef())).data();
+        const seed = j.seed ?? JACKPOT.seed;
+        const pot = (j.pot ?? seed) + contribution;
+        won = hit ? Math.round(pot * share * 100) / 100 : 0;
+        const back = payout + won;
+        const w = applyDelta(u.wallet, back - stake, now, u.tz);
+        tx.update(userRef(), {
+          wallet: w, 'stats.casinoStaked': increment(stake), 'stats.casinoReturned': increment(back), 'stats.vaultRounds': increment(1),
+          ...(won ? { 'stats.jackpots': increment(1) } : {}),
+        });
+        tx.set(doc(db, 'users', uid, 'ledger', `c-vault-${Math.floor(now / 60000)}`),
+          { ts: now, kind: 'casino', game: 'vault', delta: increment(back - stake), rounds: increment(1), b: w.b }, { merge: true });
+        tx.set(jref, {
+          pot: Math.round(Math.max(seed, pot - won) * 100) / 100, seed, updatedAt: now,
+          ...(won ? { lastWin: { uid, name: u.name, amount: won, ts: now } } : {}),
+        }, { merge: true });
+      });
+      return won;
+    }),
+    // Both players see the jackpot grow. Started when Vault Rush opens; tried again later if it fails.
+    watchJackpot() {
+      if (jackpotUnsub) return;
+      jackpotUnsub = onSnapshot(doc(db, 'jackpot', 'pot'), (s) => {
+        S.jackpot = s.exists() ? s.data() : { pot: JACKPOT.seed, seed: JACKPOT.seed }; changed('jackpot');
+      }, (e) => { console.warn(e); jackpotUnsub = null; });
+      sub(() => { jackpotUnsub?.(); jackpotUnsub = null; });
+    },
 
     // Duels and props: the creator stakes on create, the other player on accept.
     createDuel: ({ stake, kind, label }) => serial(async () => {

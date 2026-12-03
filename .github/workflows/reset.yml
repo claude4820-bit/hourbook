@@ -1,0 +1,27 @@
+name: reset
+# Run by hand only: sets every wallet to 100 T and clears bets and history. Type RESET to confirm.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type RESET to wipe bets and history and set wallets to 100 T
+        required: true
+permissions:
+  contents: read
+jobs:
+  reset:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        working-directory: feed
+        run: npm install --no-audit --no-fund
+      - name: Reset
+        run: node feed/reset.mjs
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}

@@ -36,6 +36,14 @@ service cloud.firestore {
       allow read, create, update: if allowed();
     }
 
+    // Vault Rush's shared jackpot: both players add to it and either can win it.
+    match /jackpot/{id} {
+      allow read: if allowed();
+      allow create, update: if allowed() && id == 'pot'
+        && request.resource.data.keys().hasOnly(['pot', 'seed', 'lastWin', 'updatedAt'])
+        && request.resource.data.pot is number && request.resource.data.pot >= 0;
+    }
+
     // Each player's day card for the other one: name, wallet and a week of balances.
     match /peers/{uid} {
       allow read: if allowed();

@@ -75,8 +75,10 @@ test('a failed or bad download leaves the board as it was', async () => {
   assert.deepEqual(seen, []);
   const good = startPicks(S, changed, { fetchFn: async () => ({ ok: true, json: async () => file([KC_LA]) }), every: 1e9 });
   await new Promise((r) => setTimeout(r, 10));
+  await good.load();
   good.stop();
   assert.equal(S.picks.size, 1);
+  assert.deepEqual(seen, ['picks'], 'the same file twice redraws once');
   const junk = startPicks(S, changed, { fetchFn: async () => ({ ok: true, json: async () => ({ hello: 1 }) }), every: 1e9 });
   await new Promise((r) => setTimeout(r, 10));
   junk.stop();

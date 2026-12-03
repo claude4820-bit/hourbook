@@ -6,6 +6,7 @@ import { maxStake } from '../core/wallet.js';
 import { T, signedT, hours } from './format.js';
 import { info, note } from './tips.js';
 import { soundPill, pegHit, paintRings, trail, landed } from './plinkofx.js';
+import { GAMES, gameTabs, casinoView } from './casino.js';
 
 // ---------- Plinko ----------
 const P = { canvas: null, ctx: null, balls: [], flashes: new Map(), hits: [], stake: 10, raf: 0, w: 0, hgt: 0, slotEls: [] };
@@ -219,7 +220,13 @@ function duelsCard() {
 }
 
 export function playView() {
-  return h('div', h('div.sec', h('span', h('span.ic', icon('play')), 'Plinko'), soundPill()), plinkoCard(), h('div.sec', h('span', '1v1')), duelsCard());
+  const game = S.ui.game || 'plinko';
+  const name = GAMES.find(([k]) => k === game)?.[1] || 'Plinko';
+  return h('div',
+    h('div.sec', h('span', h('span.ic', icon('play')), name), game === 'plinko' ? soundPill() : null),
+    gameTabs(),
+    game === 'plinko' ? plinkoCard() : casinoView(game),
+    h('div.sec', h('span', '1v1')), duelsCard());
 }
 
 export function plinkoBusy() { return P.balls.some((b) => !b.landed); }
