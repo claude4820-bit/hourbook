@@ -16,6 +16,7 @@ import { startUpdates } from './ui/update.js';
 import { startPicks } from './data/picks.js';
 import { signInPlace, signInError } from './ui/signin.js';
 import { casinoBusy, refreshPot } from './ui/casino.js';
+import { onPlay as winsOnPlay } from './ui/wins.js';
 import { payRate, steady, START_BALANCE } from './core/wallet.js';
 import { startOfLocalDay, nextLocalMidnight, localDateKey, HOUR } from './core/time.js';
 import { T, T1, hours } from './ui/format.js';
@@ -426,6 +427,7 @@ function render(keys) {
     // The dock is redrawn only when it changes, so a live score can't swallow a tap on a tab.
     const navKey = navState();
     if (navKey !== shell.navKey) { shell.navKey = navKey; mount(shell.nav, nav()); syncNav(shell.nav, shell.main); }
+    winsOnPlay(S.ui.tab === 'play');
   } else if (keys.has('tips')) {
     mount(shell.main, mainView());
   }

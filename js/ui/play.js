@@ -8,6 +8,7 @@ import { info, note } from './tips.js';
 import { soundPill, pegHit, pegTick, landSound, paintRings, trail, landed } from './plinkofx.js';
 import { GAMES, gameTabs, casinoView } from './casino.js';
 import { mount as mountPlinko } from './plktable.js';
+import { settle as winMoment } from './wins.js';
 
 // ---------- Plinko ----------
 const P = { canvas: null, ctx: null, balls: [], flashes: new Map(), hits: [], stake: 10, raf: 0, w: 0, hgt: 0, slotEls: [] };
@@ -204,6 +205,7 @@ function plkLand(b) {
   }
   if (navigator.vibrate) navigator.vibrate(kind === 'big' ? [20, 40, 20] : 10);
   landSound(kind);
+  winMoment({ stake: b.stake, payout });
   P.hits.unshift({ m: mult, kind, near: nearMiss });
   P.hits = P.hits.slice(0, 12);
   pui?.setHistory(P.hits.map((x) => x.m));
