@@ -129,9 +129,17 @@ test('app boots in demo mode and every screen renders', { skip: !JSDOM && 'jsdom
   assert.equal(segs[0].style.width, '100%', '20 T is 2 hours 30 minutes at 8 T an hour: two hours full');
   assert.equal(segs[1].style.width, '100%');
   assert.equal(segs[2].style.width, '50%', 'and half of the third');
+  // A bet going in gets its ticket with a Placed stamp (looks only; here animations are stand-ins).
+  const anims = [];
+  w.HTMLElement.prototype.animate = function () { const a = { onfinish: null, oncancel: null }; anims.push(a); return a; };
   await click(byText('.sheet button.btn', 'Place bet'));
   await sleep(400);
   assert.equal(S.bets.filter((b) => b.status === 'open').length, openBefore + 1, 'bet placed');
+  assert.match($('.ticket')?.textContent || '', /Placed/, 'the ticket gets its Placed stamp');
+  assert.ok($('nav.bot [data-tab="bets"]'), 'the ticket has My Bets to slide into');
+  for (const a of anims) a.onfinish?.();
+  assert.equal($('.ticket'), null, 'and it is gone once it lands');
+  delete w.HTMLElement.prototype.animate;
   assert.ok(S.ledger.some((e) => e.kind === 'bet' && e.delta === -20), 'stake taken');
   assert.ok(S.bets[0].dart, 'Dart made a pick too');
 

@@ -18,7 +18,7 @@ import { signInPlace, signInError } from './ui/signin.js';
 import { casinoBusy, refreshPot } from './ui/casino.js';
 import { onPlay as winsOnPlay } from './ui/wins.js';
 import { onPlay as lobbyOnPlay } from './ui/lobby.js';
-import { ambient, startVfx, payFlight, markWin, forgetWin, stampTicket } from './ui/vfx.js';
+import { ambient, startVfx, payFlight, markWin, forgetWin, stampTicket, faceOff } from './ui/vfx.js';
 import { payRate, steady, START_BALANCE } from './core/wallet.js';
 import { startOfLocalDay, nextLocalMidnight, localDateKey, HOUR } from './core/time.js';
 import { T, T1, hours } from './ui/format.js';
@@ -118,6 +118,20 @@ function collectDuels() {
       if (d.status === 'done' && d.winner === S.uid) { markWin(); toast(`You won the 1v1 · +${T(d.stake * 2)}`); }
       else if (d.status === 'void') toast('You two tapped different winners, so both stakes came back.');
     }).catch((e) => { console.warn(e); collecting.delete(d.id); });
+  }
+}
+
+// A 1v1 of mine just went live (the other player accepted): a short face-off before you play.
+const duelWas = new Map();
+function duelIntro() {
+  const first = !duelWas.size;
+  for (const d of S.duels) {
+    const was = duelWas.get(d.id);
+    duelWas.set(d.id, d.status);
+    const mine = d.by?.uid === S.uid || d.to?.uid === S.uid;
+    if (first || !mine || was !== 'open' || d.status !== 'live') continue;
+    const them = d.by?.uid === S.uid ? (d.to?.name || S.friend?.name || 'Ram') : (d.by?.name || 'Ram');
+    faceOff({ them, title: d.kind === 'prop' ? d.label : 'Clash Royale 1v1', line: `${T(d.stake)} each · ${T(d.stake * 2)} pot` });
   }
 }
 
@@ -466,7 +480,7 @@ function render(keys) {
   maybeAway();
   maybeWelcome();
   if (maybeIntro()) keys.add('intro');
-  if (keys.has('duels') || keys.has('auth')) collectDuels();
+  if (keys.has('duels') || keys.has('auth')) { collectDuels(); duelIntro(); }
   if (keys.has('bets')) cheerWins();
   if (keys.has('ledger') || keys.has('me')) sharePeer();
 

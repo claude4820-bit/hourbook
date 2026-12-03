@@ -886,3 +886,25 @@ nav.bot button.got svg { filter: drop-shadow(0 0 6px var(--cyan)); }
   .ticket { display: none !important; }
   nav.bot button.got { animation: none; }
 }
+
+/* ---------- 1v1 face-off: You and the other player slide in, VS lands between them ---------- */
+.faceoff { position: fixed; inset: 0; z-index: 70; pointer-events: none; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; }
+.faceoff .fo-scrim { position: absolute; inset: 0; background: radial-gradient(120% 70% at 50% 46%, rgba(7, 9, 13, .55), rgba(7, 9, 13, .88)); }
+.faceoff .fo-row { position: relative; display: flex; align-items: center; justify-content: center; gap: 18px; width: 100%; max-width: 420px; padding: 0 18px; }
+.faceoff .fo-side { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; will-change: transform, opacity; }
+.faceoff .fo-av { width: 78px; height: 78px; border-radius: 50%; display: grid; place-items: center; font: 900 34px/1 var(--mono);
+  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, .22), rgba(255, 255, 255, .02) 60%), var(--glass2); border: 2px solid currentColor; }
+.faceoff .me { color: var(--volt); } .faceoff .them { color: var(--cyan); }
+.faceoff .me .fo-av { box-shadow: 0 0 28px rgba(184, 255, 44, .45), inset 0 0 18px rgba(184, 255, 44, .2); }
+.faceoff .them .fo-av { box-shadow: 0 0 28px rgba(0, 229, 255, .45), inset 0 0 18px rgba(0, 229, 255, .2); }
+.faceoff .fo-name { color: var(--tx); font-weight: 800; font-size: 15px; letter-spacing: .02em; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.faceoff .fo-vs { font: 900 40px/1 var(--mono); letter-spacing: .02em; color: #fff; opacity: 0;
+  text-shadow: 0 0 18px rgba(255, 255, 255, .6), -3px 0 0 rgba(184, 255, 44, .7), 3px 0 0 rgba(0, 229, 255, .7); }
+.faceoff .fo-flash { position: absolute; left: 50%; top: 50%; width: 220px; height: 220px; margin: -110px 0 0 -110px; border-radius: 50%; opacity: 0;
+  background: radial-gradient(circle, rgba(255, 255, 255, .55), rgba(184, 255, 44, .18) 40%, rgba(0, 229, 255, 0) 70%); }
+.faceoff .fo-slash { position: absolute; left: -10%; right: -10%; top: 50%; height: 3px; margin-top: -1px; opacity: 0;
+  background: linear-gradient(90deg, transparent, var(--volt) 30%, #fff 50%, var(--cyan) 70%, transparent); box-shadow: 0 0 18px rgba(255, 255, 255, .5); }
+.faceoff .fo-info { position: relative; margin-top: 26px; text-align: center; opacity: 0; }
+.faceoff .fo-title { font-weight: 800; font-size: 17px; }
+.faceoff .fo-line { color: var(--tx2); font-size: 13px; margin-top: 4px; }
+@media (prefers-reduced-motion: reduce) { .faceoff { display: none !important; } }
